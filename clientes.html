@@ -1114,6 +1114,121 @@
       .cp-add-btns{ width:100%; flex-direction:column; }
       .cp-add-btn{ justify-content:center; height:38px; }
     }
+
+    /* ===== Clientes en lista (dic. 2026) =====
+       Una fila por dueño: quién es, su propiedad con foto, la etapa con el avance
+       y el seguimiento. Solo en la pestaña Clientes (#crmGrid.cr-modo); Consultas
+       sigue con sus tarjetas. */
+    .crm-kpi{ position:relative; }
+    .crm-kpi[class*="fr-"]::after{ content:""; position:absolute; left:0; right:0; bottom:0; height:3px; background:var(--fr,#8a93a0); opacity:.35; }
+    .crm-kpi[class*="fr-"].on::after{ opacity:1; }
+    .crm-kpi.fr-nuevo{ --fr:#8a93a0; } .crm-kpi.fr-cartera{ --fr:#6d28d9; } .crm-kpi.fr-negociacion{ --fr:#c98a1d; }
+    .crm-kpi.fr-reservado{ --fr:#0f766e; } .crm-kpi.fr-cerrado{ --fr:#15803d; } .crm-kpi.fr-pausa{ --fr:#d97706; }
+    .crm-kpi.fr-cerrado:not(.apagado) b{ color:#15803d; }
+    .crm-kpi.on{ background:#fbf8f1; }
+    .crm-kpi.on b{ color:var(--navy); } .crm-kpi.on span{ color:var(--navy); font-weight:600; } .crm-kpi.on em{ color:#1d4ed8; }
+    .crm-frio{ display:flex; align-items:center; gap:10px; background:#fff7f5; border:1px solid #f6d5cf; color:#8f2d22;
+      border-radius:12px; padding:10px 12px 10px 14px; font-size:.86rem; line-height:1.4; margin:0 0 12px; }
+    .crm-frio[hidden]{ display:none; }
+    .crm-frio > i{ flex:none; }
+    .crm-frio span{ flex:1; min-width:0; }
+    .crm-frio button{ flex:none; border:1px solid #f0c6be; background:#fff; color:#8f2d22; font-family:inherit; font-weight:700;
+      font-size:.82rem; border-radius:8px; padding:6px 12px; cursor:pointer; }
+    .crm-frio button:hover{ background:#fdecea; }
+
+    #crmGrid.cr-modo{ display:block; background:#fff; border:1px solid var(--gray-200); border-radius:14px; overflow:hidden; }
+    #crmGrid.cr-modo .crm-empty{ padding:46px 20px; }
+    #crmGrid.cr-modo .cc-skel{ border:none; border-bottom:1px solid var(--gray-100); border-radius:0; min-height:76px; }
+    #crmGrid.cr-modo .cc-skel .l3{ display:none; }
+    .cr-cab{ display:none; }
+    #crmGrid.cr-modo .cc-grupo{ margin:0; padding:9px 18px; background:var(--gray-50); border-bottom:1px solid var(--gray-100); }
+    #crmGrid.cr-modo .cc-grupo i{ display:none; }
+    #crmGrid.cr-modo .cr-cab + .cc-grupo, #crmGrid.cr-modo > .cc-grupo:first-child{ border-top:none; }
+
+    .cr-fila.client-card{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) auto;
+      grid-template-areas:'quien foto prop etapa seg acc'; column-gap:16px; align-items:center;
+      border:none; border-bottom:1px solid var(--gray-100); border-left:3px solid transparent; border-radius:0; box-shadow:none;
+      padding:12px 16px 12px 15px; background:#fff; }
+    .cr-fila.client-card:hover{ transform:none; box-shadow:none; background:#fbfbfc; }
+    .cr-fila.client-card:last-child{ border-bottom:none; }
+    .cr-fila.bl-dormido{ border-left-color:#dc2626; }
+    .cr-fila.bl-enfriando{ border-left-color:#f59e0b; }
+    .cr-fila.bl-pausa, .cr-fila.bl-externo, .cr-fila.bl-perdido, .cr-fila.bl-cerrado{ border-left-color:transparent; }
+    .cr-fila.archived{ background:var(--gray-50); }
+    .cr-fila.cc-selmodo{ padding-left:46px; }
+    .cr-fila.cc-sel{ background:#f3f6fb; box-shadow:inset 0 0 0 2px rgba(22,39,63,.18); }
+
+    .cr-quien{ grid-area:quien; display:flex; align-items:center; gap:11px; min-width:0; }
+    .cr-quien .client-avatar{ width:38px; height:38px; }
+    .cr-quien-tx{ min-width:0; }
+    .cr-quien h3{ font-family:'Inter',sans-serif; font-size:.95rem; font-weight:600; color:var(--navy); margin:0; line-height:1.3;
+      white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cr-quien .client-archived-tag{ margin:2px 0 0; }
+    .cr-quien .cc-tel{ display:block; font-size:.8rem; color:var(--gray-500); margin:1px 0 0; }
+    .cr-extra{ display:flex; flex-wrap:wrap; align-items:center; gap:3px 10px; margin-top:3px; font-size:.74rem; color:var(--gray-500); }
+    .cr-extra > span{ display:inline-flex; align-items:center; gap:4px; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+    .cr-extra > span > i{ font-size:.66rem; color:var(--gray-400); }
+    .cr-extra .cc-eraDe{ color:#92400e; font-weight:600; } .cr-extra .cc-eraDe > i{ color:#b45309; }
+    .cr-extra .cc-origen{ color:#475569; font-weight:600; }
+    .cr-extra .cc-enlista{ margin-left:0; gap:0; }
+
+    .cr-foto{ grid-area:foto; width:64px; height:48px; border-radius:9px; overflow:hidden; background:var(--gray-100);
+      display:flex; align-items:center; justify-content:center; color:var(--gray-400); font-size:.95rem; }
+    .cr-foto img{ width:100%; height:100%; object-fit:cover; display:block; }
+    .cr-foto.vacia{ background:var(--gray-50); border:1.5px dashed var(--gray-300); }
+    .cr-prop{ grid-area:prop; min-width:0; display:flex; flex-direction:column; gap:1px; line-height:1.35; }
+    .cr-prop b{ font-size:.86rem; font-weight:500; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .cr-precio{ font-size:.84rem; font-weight:700; color:var(--navy); white-space:nowrap; }
+    .cr-precio em{ font-style:normal; font-size:.64rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--gray-500); margin-left:7px; }
+    .cr-prop small{ font-size:.72rem; color:var(--gray-500); }
+    .cr-prop small.cr-int{ color:#1d4ed8; display:inline-flex; align-items:center; gap:4px; }
+    .cr-prop.sin span{ font-size:.84rem; color:var(--gray-500); }
+    .cr-prop.sin a{ font-size:.84rem; font-weight:600; color:var(--navy); text-decoration:underline; align-self:flex-start; }
+
+    .cr-etapa{ grid-area:etapa; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:7px; }
+    .cr-etapa .cc-etapa{ font-size:.72rem; padding:3px 10px; }
+    .cr-pasos{ display:flex; gap:3px; }
+    .cr-pasos i{ width:20px; height:4px; border-radius:2px; background:var(--gray-200); }
+    .cr-pasos i.f{ background:var(--gold); }
+
+    .cr-seg{ grid-area:seg; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:5px; font-size:.8rem; color:var(--gray-600); line-height:1.35; }
+    .cr-seg p{ margin:0; }
+    .cr-seg .cc-pulso{ margin:0; padding:4px 9px; border-radius:8px; font-size:.77rem; gap:6px; display:inline-flex; max-width:100%; }
+    .cr-seg .cc-pulso span{ flex:0 1 auto; min-width:0; }
+    .cr-seg .cc-pulso u{ margin-left:4px; }
+    .cr-seg .cc-nota{ margin:0; font-size:.76rem; color:var(--gray-500); max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+    .cr-visita{ display:inline-flex; align-items:center; gap:6px; font-size:.75rem; font-weight:600; color:#6b3fb8; background:#f4effd;
+      border-radius:7px; padding:3px 8px; white-space:nowrap; }
+    .cr-visita i{ font-size:.7rem; }
+    .cr-fila .cc-acc{ grid-area:acc; margin-right:0; gap:6px; }
+    .cr-fila .cc-ico{ width:36px; height:36px; border-radius:10px; border:1px solid var(--gray-200); background:#fff; }
+    .cr-fila .cc-ico.wa{ background:#e9f8ef; border-color:#e9f8ef; }
+
+    @media (min-width:901px){
+      #crmGrid.cr-modo .cr-cab{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) 78px;
+        column-gap:16px; align-items:center; height:40px; padding:0 16px 0 18px; background:var(--gray-50); border-bottom:1px solid var(--gray-200);
+        font-size:.68rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--gray-500); }
+      #crmGrid.cr-modo .cr-cab .cr-cab-prop{ grid-column:span 2; }
+    }
+    /* Celular y pantallas angostas: la foto a la izquierda, lo demás apilado */
+    @media (max-width:900px){
+      .cr-fila.client-card{ grid-template-columns:76px minmax(0,1fr) auto; grid-template-areas:'foto quien acc' 'foto prop prop' 'foto etapa etapa' 'seg seg seg';
+        column-gap:12px; row-gap:3px; align-items:start; padding:12px 12px 12px 11px; }
+      .cr-foto{ width:76px; height:76px; border-radius:10px; font-size:1.2rem; }
+      .cr-quien{ align-self:center; }
+      .cr-quien .client-avatar{ display:none; }
+      .cr-quien .cc-tel{ display:none; }
+      .cr-etapa{ flex-direction:row; align-items:center; margin-top:4px; }
+      .cr-pasos{ display:none; }
+      .cr-seg{ flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px 10px; margin-top:6px; font-size:.78rem; }
+      .cr-seg:empty{ display:none; }
+      .cr-seg .cc-nota{ flex-basis:100%; }
+      .cr-fila .cc-acc{ gap:4px; }
+      .cr-fila .cc-ico{ width:34px; height:34px; }
+      .cr-fila .cc-ico:not(.wa){ border:none; }
+      .cr-fila.cc-selmodo{ padding-left:42px; }
+      #crmGrid.cr-modo .cc-grupo{ padding:8px 13px; }
+    }
   </style>
 <style>
   /* Área segura superior (isla dinámica / notch) en toda la herramienta */
@@ -1194,6 +1309,7 @@
       </div>
 
       <div class="crm-kpis" id="crmStats"></div>
+      <div class="crm-frio" id="crmFrio" hidden></div>
 
       <div class="crm-toolbar">
         <div class="crm-search"><i class="fas fa-search"></i><input type="text" id="clientSearch" placeholder="Buscar por nombre, teléfono o @agente (también los dados de baja)..." oninput="buscarDiferido()" autocomplete="off" enterkeyhint="search"><button type="button" class="crm-search-x" id="clientSearchX" onclick="limpiarBusqueda()" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" hidden><i class="fas fa-xmark"></i></button></div>
@@ -1712,6 +1828,14 @@
       if (ACTIVE_STATES.indexOf(st) >= 0) return 'proceso';
       return 'otro'; // perdido u otros: no entra en los contadores principales
     }
+    // Etapas de la tira de Clientes (los dueños): de cada etapa real, en qué casilla cuenta.
+    var FRANJAS = [['nuevo','Por gestionar'], ['cartera','En cartera'], ['negociacion','En negociación'], ['reservado','Reservado'], ['cerrado','Cerrado']];
+    function franjaDe(st){
+      if (st === 'nuevo' || st === 'singestion' || st === 'sinavance' || st === 'contactado' || st === 'seguimiento') return 'nuevo';
+      if (st === 'visita' || st === 'negociacion') return 'negociacion';
+      if (st === 'cartera' || st === 'reservado' || st === 'cerrado') return st;
+      return 'otro'; // perdido, cerró por afuera: fuera de la tira
+    }
     // Nivel de aviso por falta de contacto: null (nada), 'alerta' o 'urgente'.
     // Cerrados, perdidos, archivados y los estados de estadosSinAviso (p. ej.
     // "En cartera") nunca molestan.
@@ -2221,7 +2345,8 @@
       var or = document.querySelector('.crm-orden'); if (or) or.style.display = cons ? 'none' : '';
       // El traspaso por @agente también se ofrece en Consultas (ahí van los interesados), pero sin "Elegir cuáles".
       if (cons && _modoSeleccion){ var tr = document.getElementById('crmTraspaso'); if (tr) tr.style.display = 'none'; }
-      var g = document.getElementById('crmGrid'); if (g) g.classList.toggle('cq-modo', cons);
+      var g = document.getElementById('crmGrid'); if (g){ g.classList.toggle('cq-modo', cons); g.classList.toggle('cr-modo', !cons); }
+      var fr = document.getElementById('crmFrio'); if (fr && cons) fr.hidden = true;
     }
 
     // Al lado del resultado: si lo que se ve es la copia del equipo.
@@ -2238,13 +2363,33 @@
     }
     // Primero lo que pide acción (los nuevos y los que se enfrían): en el celular
     // son los que se ven sin deslizar.
+    // Una casilla por etapa (dic. 2026): Clientes es de dueños, así que la tira
+    // cuenta en qué punto está cada propiedad. Los que hay que llamar van en el
+    // aviso de abajo (pintarAvisoFrios).
     function pintarFranjaClientes(st, recontactar, enPausa, despiertos, sfSit){
-      var h = kpiHtml(statFilter === 'nuevo', st.nuevo, 'Por gestionar', st.nuevo ? '' : 'apagado', "filterByStat('nuevo')") +
-        kpiHtml(statFilter === 'atencion', recontactar, 'Para recontactar', recontactar ? 'alerta' : 'apagado', 'toggleRecontactar()') +
-        kpiHtml(statFilter === 'proceso', st.proceso, 'En proceso', st.proceso ? '' : 'apagado', "filterByStat('proceso')") +
-        kpiHtml(statFilter === 'cerrado', st.cerrado, 'Cerrados', st.cerrado ? 'verde' : 'apagado', "filterByStat('cerrado')");
-      if (enPausa || sfSit === 'pausa') h += kpiHtml(sfSit === 'pausa', enPausa, 'En pausa', '', 'verPausados()', despiertos ? despiertos + ' para revisar' : '');
+      var h = FRANJAS.map(function(f){
+        var n = st[f[0]] || 0;
+        return kpiHtml(statFilter === f[0], n, f[1], 'fr-' + f[0] + (n ? '' : ' apagado'), "filterByStat('" + f[0] + "')");
+      }).join('');
+      if (enPausa || sfSit === 'pausa') h += kpiHtml(sfSit === 'pausa', enPausa, 'En pausa', 'fr-pausa', 'verPausados()', despiertos ? despiertos + ' para revisar' : '');
       document.getElementById('crmStats').innerHTML = h;
+    }
+    // Aviso con los nombres de los que llevan días sin contacto; "Verlos" filtra la lista.
+    function pintarAvisoFrios(frios){
+      var el = document.getElementById('crmFrio');
+      if (!el) return;
+      if (statFilter === 'atencion'){
+        el.innerHTML = '<i class="fas fa-bell"></i><span>Estás viendo solo a los que hay que llamar: primero el que lleva más tiempo sin contacto.</span><button type="button" onclick="toggleRecontactar()">Ver todos</button>';
+        el.hidden = false; return;
+      }
+      if (!frios.length){ el.hidden = true; el.innerHTML = ''; return; }
+      frios.sort(function(a,b){ return (a._lastActivity||'').localeCompare(b._lastActivity||''); });
+      var noms = frios.slice(0, 3).map(function(c){ return esc(c.name || 'Sin nombre'); });
+      var lista = noms.length === 1 ? noms[0] : noms.slice(0, -1).join(', ') + ' y ' + noms[noms.length-1];
+      if (frios.length > 3) lista = noms.join(', ') + ' y ' + (frios.length - 3) + ' más';
+      el.innerHTML = '<i class="fas fa-bell"></i><span><b>' + (frios.length === 1 ? '1 dueño' : frios.length + ' dueños') + '</b> ' +
+        (frios.length === 1 ? 'lleva' : 'llevan') + ' días sin contacto: ' + lista + '.</span><button type="button" onclick="toggleRecontactar()">Verlos</button>';
+      el.hidden = false;
     }
     function pintarFranjaConsultas(n){
       var f = _filtroConsultas;
@@ -2676,7 +2821,7 @@
       // y sobre el alcance elegido: tus clientes o todos. Antes contaban siempre
       // toda la inmobiliaria mientras la lista mostraba solo los tuyos, y los
       // números no coincidían con lo que se veía abajo.
-      var st = { total:0, nuevo:0, proceso:0, cerrado:0 };
+      var st = { total:0, nuevo:0, cartera:0, negociacion:0, reservado:0, cerrado:0 };
       var nuevosMes=0, frescos=0;
       var now=new Date(), y=now.getFullYear(), m=now.getMonth();
       var iniMes=new Date(y,m,1).toISOString();
@@ -2692,8 +2837,8 @@
         // cerrado (es una operación ganada), aunque sea situación derivada.
         if (sit === 'externo' || sit === 'perdido') return;
         var rst = rollupStatus(c);
-        var b = statBucket(rst);
-        if (b==='nuevo') st.nuevo++; else if (b==='proceso') st.proceso++; else if (b==='cerrado') st.cerrado++;
+        var b = franjaDe(rst);
+        if (st[b] != null) st[b]++;
         if (rst==='nuevo') frescos++; // "nuevo" de verdad (dentro de la primera semana)
       });
       _nuevosMes = nuevosMes;   // va al lado del total, en la línea del resultado
@@ -2701,15 +2846,16 @@
       // Pausados, los que cumplieron los 3 meses y los que se están enfriando: antes
       // eran dos carteles; ahora son números de la tira, que además filtran.
       var enAlcance = function(c){ return enClientes(c) && !c.archived && (!misClientesOnly || esMio(c)); };
-      var enPausa = 0, despiertos = 0, recontactar = 0;
+      var enPausa = 0, despiertos = 0, recontactar = 0, frios = [];
       clients.forEach(function(c){
         if (!enAlcance(c)) return;
         if (situacionDe(c) === 'pausa'){ enPausa++; if (pausaVencida(c)) despiertos++; }
-        if (paraRecontactar(c)) recontactar++;
+        if (paraRecontactar(c)){ recontactar++; frios.push(c); }
       });
       ['crmPausa', 'crmRecall'].forEach(function(id){ var b = document.getElementById(id); if (b) b.style.display = 'none'; });
       if (statFilter === 'atencion' && !recontactar) statFilter = 'all';
       pintarFranjaClientes(st, recontactar, enPausa, despiertos, sfSit);
+      pintarAvisoFrios(frios);
 
       var buscando = !!(term || agenteFiltro);
       var base = 0; // los del alcance, sin filtros: para el "12 de 40"
@@ -2736,7 +2882,7 @@
         var matchStatus = !sf || rs===sf || (sf==='singestion' && rs==='sinavance');
         var matchSit = !sfSit || situacionDe(c)===sfSit;
         var enEmbudo = situacionDe(c)!=='pausa' && situacionDe(c)!=='externo' && situacionDe(c)!=='perdido';
-        var matchBucket = statFilter==='all' || (statFilter==='atencion' ? paraRecontactar(c) : (enEmbudo && statBucket(rs)===statFilter));
+        var matchBucket = statFilter==='all' || (statFilter==='atencion' ? paraRecontactar(c) : (enEmbudo && franjaDe(rs)===statFilter));
         // El interés vive en cada gestión: antes se miraba solo el campo viejo del
         // cliente y el filtro no encontraba a los clientes cargados después.
         var matchInteres = !inf || (c._intereses || (c.interest ? [c.interest] : [])).indexOf(inf) >= 0;
@@ -2808,26 +2954,45 @@
       var conteo = {};
       if (grupoDe) list.forEach(function(c){ var k = grupoDe(c); conteo[k] = (conteo[k]||0) + 1; });
       var actual = null;
-      pintarPorTandas(g, list.map(function(c){
+      var cabecera = '<div class="cr-cab" aria-hidden="true"><span>Dueño</span><span class="cr-cab-prop">Su propiedad</span><span>Etapa</span><span>Seguimiento</span><span></span></div>';
+      pintarPorTandas(g, [cabecera].concat(list.map(function(c){
         var cab = '';
         if (grupoDe){
           var k = grupoDe(c);
           if (k !== actual){ actual = k; cab = '<div class="cc-grupo"><span>'+esc(k)+'</span><b>'+conteo[k]+'</b><i></i></div>'; }
         }
         return cab + tarjetaCliente(c);
-      }), ['c', orden, statFilter, sf, sfSit, inf, arf, orf, _fechaFiltro, term, agenteFiltro, misClientesOnly, _modoSeleccion].join('|'));
+      })), ['c', orden, statFilter, sf, sfSit, inf, arf, orf, _fechaFiltro, term, agenteFiltro, misClientesOnly, _modoSeleccion].join('|'));
     }
 
-    // ===== Tarjeta del cliente =====
-    // Nombre solo en su renglón (antes compartía el renglón con la etapa y en el
-    // celular se partía en dos), etapa y teléfono debajo, y al pie los datos con
-    // íconos: alta, gestiones y agente (este último solo si no sos vos).
+    // ===== Fila del cliente (lista, dic. 2026) =====
+    // Clientes es de dueños: cada fila muestra al dueño junto a su propiedad
+    // (foto, título y precio), la etapa con su avance y el seguimiento (último
+    // contacto, próxima visita o lo que haya que decidir). En el celular la foto
+    // va a la izquierda y lo demás se apila al lado.
+    var PASOS_FRANJA = ['nuevo', 'cartera', 'negociacion', 'reservado', 'cerrado'];
+    function proximaVisita(c){
+      if (!allVisits || !allVisits.length) return null;
+      var hoy = new Date(); hoy.setHours(0,0,0,0);
+      var mejor = null;
+      allVisits.forEach(function(v){
+        if (v.clientId !== c.id || !v.date) return;
+        var d = new Date(v.date + 'T' + (v.time || '23:59') + ':00');
+        if (isNaN(d) || d < hoy) return;
+        if (!mejor || d < mejor.d) mejor = { d:d, v:v };
+      });
+      return mejor;
+    }
+    function textoVisita(m){
+      var t = m.d.toLocaleDateString('es-UY', { weekday:'short', day:'numeric', month:'short' }).replace(/\./g, '');
+      t = t.charAt(0).toUpperCase() + t.slice(1);
+      return t + (m.v.time ? ' · ' + m.v.time : '');
+    }
     function tarjetaCliente(c){
       var nombre = c.name || 'Sin nombre';
       var ph = (c.phoneNormalized || c.phone || '').replace(/\D/g,'');
       var otrosEnLista = listaDe(c).filter(function(x){ return x.uid !== c.createdBy; });
       var phoneDisp = c.phoneNormalized || ((c.areaCode||'')+(c.phone||''));
-      var nGest = c._gestionCount || 0;
       var rs = rollupStatus(c);
       var sit = situacionDe(c);
       var pl = pulsoDe(c);
@@ -2841,73 +3006,89 @@
       var sel = _modoSeleccion && _seleccion.has(c.id);
       var accion = _modoSeleccion ? 'toggleSeleccion(\''+c.id+'\')' : 'showClientProfile(\''+c.id+'\')';
 
-      var meta = [];
-      if (c.createdAt) meta.push('<span title="Cliente desde el '+escA(fechaCorta(c.createdAt, true))+'"><i class="fas fa-calendar-plus"></i>'+esc(fechaCorta(c.createdAt))+'</span>');
-      meta.push('<span><i class="fas fa-handshake"></i>'+(nGest===1 ? '1 gestión' : nGest>1 ? nGest+' gestiones' : 'Sin gestiones')+'</span>');
-      // Llegó por una consulta de un portal (y ya es cliente): de dónde vino.
-      if (origenConsulta(c)) meta.push('<span class="cc-origen" title="Llegó por una consulta de '+escA(nombrePortal(c))+'"><i class="fas fa-inbox"></i>'+esc(nombrePortal(c))+'</span>');
-      if (!esMio(c) && (c.createdByName||c.ownerName)) meta.push('<span><i class="fas fa-user-tie"></i>'+esc(c.createdByName||c.ownerName)+'</span>');
+      // --- Dueño: nombre, teléfono y, chiquito, lo que ayuda a ubicarlo ---
+      var extra = [];
+      if (!esMio(c) && (c.createdByName||c.ownerName)) extra.push('<span><i class="fas fa-user-tie"></i>'+esc(c.createdByName||c.ownerName)+'</span>');
       // Buscando "@pablo": si llegó porque FUE de Pablo (hoy es de otro), se dice.
       var eraDe = _agenteFiltroActual ? coincideAgente(c, _agenteFiltroActual) : '';
-      if (eraDe && eraDe !== 'actual') meta.push('<span class="cc-eraDe" title="Antes era de '+escA(eraDe)+'"><i class="fas fa-clock-rotate-left"></i>Era de '+esc(eraDe)+'</span>');
+      if (eraDe && eraDe !== 'actual') extra.push('<span class="cc-eraDe" title="Antes era de '+escA(eraDe)+'"><i class="fas fa-clock-rotate-left"></i>Era de '+esc(eraDe)+'</span>');
+      if (origenConsulta(c)) extra.push('<span class="cc-origen" title="Llegó por una consulta de '+escA(nombrePortal(c))+'"><i class="fas fa-inbox"></i>'+esc(nombrePortal(c))+'</span>');
       if (otrosEnLista.length){
-        meta.push('<span class="cc-enlista" title="También lo trabajan: '+escA(otrosEnLista.map(function(x){return x.nombre;}).join(', '))+'">'+
+        extra.push('<span class="cc-enlista" title="También lo trabajan: '+escA(otrosEnLista.map(function(x){return x.nombre;}).join(', '))+'">'+
           otrosEnLista.slice(0,3).map(function(x){ return '<span>'+esc(iniciales(x.nombre))+'</span>'; }).join('')+
           (otrosEnLista.length>3?'<span>+'+(otrosEnLista.length-3)+'</span>':'')+'</span>');
       }
+      var quien = '<div class="cr-quien">' +
+        '<div class="client-avatar">'+esc(iniciales(nombre))+'</div>' +
+        '<div class="cr-quien-tx"><h3 title="'+escA(nombre)+'">'+esc(nombre)+'</h3>' +
+          (c.archived ? '<span class="client-archived-tag">Archivado</span>' : '') +
+          (phoneDisp ? '<p class="cc-tel">'+esc(fmtPhone(phoneDisp))+'</p>' : '') +
+          (extra.length ? '<div class="cr-extra">'+extra.join('')+'</div>' : '') +
+        '</div></div>';
 
-      // La barra de pulso: solo cuando hay algo que hacer. Lo normal no lleva cartel.
+      // --- Su propiedad: foto, título, precio y operación ---
+      var foto, prop;
+      if (c._nDueno){
+        var pd = c._propDueno || {};
+        var p = pd.pid ? propPorId(pd.pid) : null;
+        var titulo = (p && p.title) || pd.titulo || 'Propiedad';
+        var src = p && p.images && p.images[0];
+        foto = src ? '<div class="cr-foto"><img src="'+escA(src)+'" alt="" loading="lazy"></div>'
+                   : '<div class="cr-foto sin"><i class="fas fa-house"></i></div>';
+        prop = '<div class="cr-prop"><b title="'+escA(titulo)+'">'+esc(titulo)+'</b>' +
+          (p ? '<span class="cr-precio">'+esc(fmtPrice(p.price, p.currency||'USD'))+'<em>'+(p.type === 'rent' ? 'Alquiler' : 'Venta')+'</em></span>' : '') +
+          (c._nDueno > 1 ? '<small>y '+(c._nDueno-1 === 1 ? '1 propiedad más' : (c._nDueno-1)+' propiedades más')+'</small>' : '') +
+          (c._nInteres ? '<small class="cr-int" title="'+escA('También interesado'+(c._propInteres && c._propInteres.titulo ? ' en: '+c._propInteres.titulo : ''))+'"><i class="fas fa-magnifying-glass"></i>También interesado</small>' : '') +
+        '</div>';
+      } else {
+        foto = '<div class="cr-foto vacia"><i class="fas fa-house"></i></div>';
+        prop = '<div class="cr-prop sin"><span>Todavía sin propiedad</span>' +
+          '<a href="propiedad-form.html?clientId='+encodeURIComponent(c.id)+'" onclick="event.stopPropagation()">Cargar su propiedad</a></div>';
+      }
+
+      // --- Etapa: la misma píldora de siempre (cambia la etapa) y el avance ---
+      var paso = PASOS_FRANJA.indexOf(franjaDe(rs));
+      var etapa = '<div class="cr-etapa">' +
+        '<span class="cc-etapa '+rs+'" role="button" title="Cambiar etapa" onclick="event.stopPropagation();abrirMenuEtapa(event,\''+c.id+'\')">'+esc(etiquetaEtapa(rs))+' <i class="fas fa-chevron-down"></i></span>' +
+        (paso >= 0 && sit !== 'pausa' ? '<span class="cr-pasos" aria-hidden="true">'+PASOS_FRANJA.map(function(x, i){ return '<i'+(paso > 0 && i <= paso ? ' class="f"' : '')+'></i>'; }).join('')+'</span>' : '') +
+      '</div>';
+
+      // --- Seguimiento: lo que hay que hacer, o cuándo fue el último contacto ---
       var mnu = 'event.stopPropagation();abrirMenuSituacion(event,\''+c.id+'\')';
       var dias = c._diasSinContacto!=null ? c._diasSinContacto : '?';
       var pulso = '';
       if (sit === 'pausa') pulso = '<div class="cc-pulso pausa" role="button" onclick="'+mnu+'"><i class="fas fa-circle-pause"></i><span>En pausa</span><u>Reactivar</u></div>';
       else if (sit === 'externo') pulso = '<div class="cc-pulso externo" role="button" onclick="'+mnu+'"><i class="fas fa-arrow-right-from-bracket"></i><span>Cerró por afuera</span></div>';
       else if (sit === 'perdido') pulso = '<div class="cc-pulso perdido"><i class="fas fa-circle-xmark"></i><span>Perdido</span></div>';
-      else if (sit === 'cerrado') pulso = '<div class="cc-pulso cerrado"><i class="fas fa-circle-check"></i><span>Operación cerrada</span></div>';
       else if (pl === 'dormido') pulso = '<div class="cc-pulso dormido" role="button" onclick="event.stopPropagation();preguntarDormido(\''+c.id+'\')"><i class="fas fa-moon"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
       else if (pl === 'enfriando') pulso = '<div class="cc-pulso enfriando" role="button" onclick="event.stopPropagation();preguntarDormido(\''+c.id+'\')"><i class="fas fa-temperature-half"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
-      else if (rs === 'reservado') pulso = '<div class="cc-pulso reservado"><i class="fas fa-handshake"></i><span>Reservado: falta la firma'+(c._tituloPrincipal ? ' · '+esc(c._tituloPrincipal) : '')+'</span></div>';
-      // Un cliente que ya estaba volvió a consultar por un portal: es una buena
-      // señal y se ve en la tarjeta (antes había que entrar para enterarse).
+      else if (rs === 'reservado') pulso = '<div class="cc-pulso reservado"><i class="fas fa-handshake"></i><span>Falta la firma</span></div>';
+      // Un cliente que ya estaba volvió a consultar por un portal: buena señal.
       var Lc = c._lead;
       if (!pulso && Lc && Lc.fecha > (c.createdAt || '') && diasDesde(Lc.fecha) <= 14 && Lc.fecha > ultimoHumano(c)){
         var pLc = Lc.propertyId ? propPorId(Lc.propertyId) : null;
-        pulso = '<div class="cc-pulso consulta"><i class="fas fa-inbox"></i><span>Consultó por '+esc(Lc.autor || 'un portal')+' '+relTime(Lc.fecha)+(pLc && pLc.title ? ' · '+esc(pLc.title) : '')+'</span></div>';
+        pulso = '<div class="cc-pulso consulta"><i class="fas fa-inbox"></i><span title="'+escA(pLc && pLc.title ? pLc.title : '')+'">Consultó por '+esc(Lc.autor || 'un portal')+' '+relTime(Lc.fecha)+'</span></div>';
       }
-
-      // Qué es: DUEÑO y de qué propiedad. Antes la tarjeta del dueño y la del
-      // interesado eran iguales y se daba de baja al equivocado.
-      var rolHtml = '';
-      if (c._nDueno){
-        var pd = c._propDueno || {};
-        rolHtml = '<div class="cc-rol dueno" title="'+escA('Dueño'+(pd.titulo ? ' de: '+pd.titulo : ''))+'"><i class="fas fa-house-user"></i><b>Dueño</b>'+
-          (pd.titulo ? '<span>'+esc(pd.titulo)+'</span>' : '')+(c._nDueno > 1 ? '<em>+'+(c._nDueno-1)+'</em>' : '')+'</div>';
-        if (c._nInteres){
-          var pi = c._propInteres || {};
-          rolHtml += '<div class="cc-rol int" title="'+escA('También interesado'+(pi.titulo ? ' en: '+pi.titulo : ''))+'"><i class="fas fa-magnifying-glass"></i><b>También interesado</b>'+
-            (pi.titulo ? '<span>'+esc(pi.titulo)+'</span>' : '')+(c._nInteres > 1 ? '<em>+'+(c._nInteres-1)+'</em>' : '')+'</div>';
-        }
+      var ult = '';
+      if (!pulso || rs === 'reservado'){
+        if (sit === 'cerrado') ult = '<p>Cerró '+esc(relTime(c._lastActivity))+'</p>';
+        else if (!c._gestionCount && ['nuevo','singestion','sinavance'].indexOf(rs) >= 0) ult = '<p>Se dio de alta '+esc(relTime(c.createdAt))+'</p>';
+        else if (c._lastActivity) ult = '<p>Último contacto '+esc(relTime(c._lastActivity))+'</p>';
       }
+      var pv = (sit === 'activo' || sit === 'pausa') ? proximaVisita(c) : null;
+      var nota = c.notes && !NOTA_AUTOMATICA.test(c.notes) ? '<p class="cc-nota" title="'+escA(c.notes)+'">'+esc(c.notes)+'</p>' : '';
+      var seg = '<div class="cr-seg">' + ult + pulso +
+        (pv ? '<span class="cr-visita"><i class="fas fa-calendar-check"></i>'+esc(textoVisita(pv))+'</span>' : '') + nota + '</div>';
 
-      return '<div class="client-card'+(c.archived?' archived':'')+(sit!=='activo'?' fuera-activo':'')+borde+
+      var acc = '<div class="cc-acc">' +
+        (ph?'<a class="cc-ico wa" href="https://wa.me/'+ph+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>':'') +
+        '<button class="cc-ico" onclick="abrirMenuTarjeta(event,\''+c.id+'\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button>' +
+      '</div>';
+
+      return '<div class="client-card cr-fila'+(c.archived?' archived':'')+(sit!=='activo'?' fuera-activo':'')+borde+
         (_modoSeleccion?' cc-selmodo':'')+(sel?' cc-sel':'')+'" data-id="'+escA(c.id)+'" tabindex="0" onclick="'+accion+'" style="cursor:pointer;position:relative">' +
         (_modoSeleccion?'<span class="cc-check"><i class="fas fa-check"></i></span>':'') +
-        '<div class="cc-top">' +
-          '<div class="client-avatar">'+esc(iniciales(nombre))+'</div>' +
-          '<div class="cc-nom"><h3 title="'+escA(nombre)+'">'+esc(nombre)+'</h3>'+(c.archived?'<span class="client-archived-tag">Archivado</span>':'')+'</div>' +
-          '<div class="cc-acc">' +
-            (ph?'<a class="cc-ico wa" href="https://wa.me/'+ph+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp"><i class="fab fa-whatsapp"></i></a>':'') +
-            '<button class="cc-ico" onclick="abrirMenuTarjeta(event,\''+c.id+'\')" title="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button>' +
-          '</div>' +
-          '<div class="cc-sub">' +
-            '<span class="cc-etapa '+rs+'" role="button" title="Cambiar etapa" onclick="event.stopPropagation();abrirMenuEtapa(event,\''+c.id+'\')">'+esc(etiquetaEtapa(rs))+' <i class="fas fa-chevron-down"></i></span>' +
-            (phoneDisp?'<span class="cc-tel">'+esc(fmtPhone(phoneDisp))+'</span>':'') +
-          '</div>' +
-        '</div>' +
-        rolHtml +
-        '<div class="cc-meta">'+meta.join('')+'</div>' +
-        pulso +
-        (c.notes && !NOTA_AUTOMATICA.test(c.notes) ? '<div class="cc-nota">'+esc(c.notes)+'</div>' : '') +
+        quien + foto + prop + etapa + seg + acc +
       '</div>';
     }
 
@@ -2929,7 +3110,7 @@
       if (!box) return;
       var chips = [];
       var texto = function(id){ var e = document.getElementById(id); return (e && e.value && e.selectedIndex >= 0) ? e.options[e.selectedIndex].text : ''; };
-      if (statFilter !== 'all') chips.push([statFilter==='atencion' ? 'Para recontactar' : ({ nuevo:'Por gestionar', proceso:'En proceso', cerrado:'Cerrados' }[statFilter] || statFilter), 'stat']);
+      if (statFilter !== 'all') chips.push([statFilter==='atencion' ? 'Para recontactar' : (({ nuevo:'Por gestionar', cartera:'En cartera', negociacion:'En negociación', reservado:'Reservado', cerrado:'Cerrado' })[statFilter] || statFilter), 'stat']);
       if (texto('clientStatusFilter')) chips.push(['Etapa: '+texto('clientStatusFilter'), 'clientStatusFilter']);
       if (texto('clientSituacionFilter')) chips.push(['Situación: '+texto('clientSituacionFilter'), 'clientSituacionFilter']);
       if (texto('clientInterestFilter')) chips.push(['Interés: '+texto('clientInterestFilter'), 'clientInterestFilter']);
@@ -2953,7 +3134,8 @@
     function pintarCargando(){
       updateMisBtn();
       var sk = '';
-      for (var i=0;i<4;i++) sk += '<div class="crm-kpi crm-kpi-sk"><i></i><i></i></div>';
+      for (var i=0;i<5;i++) sk += '<div class="crm-kpi crm-kpi-sk"><i></i><i></i></div>';
+      var fr = document.getElementById('crmFrio'); if (fr) fr.hidden = true;
       pintarPestanas({ clientes:'', consultas:'', pendientes:0 });
       pintarControlesVista();
       document.getElementById('crmStats').innerHTML = sk;
@@ -3812,6 +3994,7 @@
       q.get().then(function(s){
         allVisits = s.docs.map(function(d){ return Object.assign({ id:d.id }, d.data()); });
         if (currentProfileId){ renderEventStats(currentProfileId); renderGestiones(currentProfileId); }
+        else if (clients.length && _vista === 'clientes') renderClients();   // próxima visita en cada fila
       }).catch(function(e){ console.warn('No se pudieron cargar eventos:', e); });
     }
     function renderEventStats(clientId){
@@ -6051,7 +6234,7 @@
       var movibles = (_clientesFiltrados||[]).filter(puedeTraspasarCliente).length;
       document.getElementById('crmTraspasoTxt').innerHTML =
         n ? '<b>'+n+'</b> seleccionado'+(n===1?'':'s') + (enVista < n ? ' <span style="opacity:.75">('+(n-enVista)+' en otra vista)</span>' : '')
-          : 'Tocá las tarjetas que quieras traspasar.';
+          : 'Tocá los clientes que quieras traspasar.';
       var acc = document.getElementById('crmTraspasoAcc');
       if (!acc) return;
       acc.innerHTML =
