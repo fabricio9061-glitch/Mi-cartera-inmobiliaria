@@ -5627,11 +5627,18 @@
       var construir = PV.construir;
       if(!construir){ toast('Todavía no hay nada que mostrar', true); return; }
       try{
-        var url = URL.createObjectURL(construir().output('blob'));
+        var pdf = construir();
+        var url = URL.createObjectURL(pdf.output('blob'));
         var w = window.open(url, '_blank');
-        if(!w){ URL.revokeObjectURL(url); toast('El navegador bloqueó la ventana', true); }
+        if(!w){ URL.revokeObjectURL(url); toast('El navegador bloqueó la ventana', true); return; }
         // La dirección no se da de baja: la pestaña la necesita para guardar o
         // imprimir más tarde. Se libera sola al cerrar esta página.
+        // El inventario casi siempre se imprime desde acá (para completarlo a mano
+        // en la entrega): esa hoja también queda en Documentos generados, como si
+        // se hubiera descargado. Si es igual a la última que quedó, no se repite.
+        if(_tipoActivo === 'inventario' && !regCorrigiendo()){
+          try{ regRegistrar(pdf, regPreparar(ivNombreArchivo())); }catch(e2){ console.warn('registro:', e2); }
+        }
       }catch(e){
         console.warn(e);
         toast('No se pudo abrir la hoja', true);
@@ -8144,9 +8151,10 @@
         var caja = document.getElementById('ivBorrador'); if(caja) caja.className = 'iv-borrador';
         ivGuardarYa();
       };
-      pdf.save('Inventario_'+(ivVal('ivDireccion')||'inmueble').replace(/[^\w]+/g,'_')+'.pdf');
+      pdf.save(ivNombreArchivo());
       toast('Inventario generado');
     }
+    function ivNombreArchivo(){ return 'Inventario_'+(ivVal('ivDireccion')||'inmueble').replace(/[^\w]+/g,'_')+'.pdf'; }
     var _ivListo=false;
     function ivInit(){
       if(_ivListo) return;
