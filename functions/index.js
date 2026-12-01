@@ -9265,6 +9265,103 @@ exports.sincronizarPropiedadAlCerrarGestion = onDocumentUpdated("gestiones/{gid}
 });
 
 // =====================================================================
+// El DUEÑO sigue a su propiedad (avance del propietario ⇄ estado de la propiedad)
+// 01/12/2026 — "Alquilada pero En cartera": la propiedad la alquiló la agencia
+// (la gestión de la inquilina quedó Cerrada), pero la gestión del propietario
+// seguía En cartera, o volvía a En cartera después de cerrarla. Nada unía el
+// avance del dueño con el estado de su propiedad: solo la confirmación de la
+// firma en el Mapa de cierres lo cerraba. Ahora, cada vez que la propiedad cambia:
+//  - pasa a Vendida o Alquilada por una operación de la agencia (firma confirmada
+//    en el mapa, o la cerró otra gestión que sigue Cerrada): el propietario que
+//    seguía En cartera o Reservado pasa a Cerrado.
+//  - vuelve al mercado (Disponible, Reservada, en tasación) después de estar
+//    Vendida o Alquilada (terminó el alquiler, se cayó la operación): el
+//    propietario Cerrado vuelve a En cartera.
+// Perdido y Cerró por afuera no se tocan: esos los maneja su propio circuito.
+// =====================================================================
+const ETAPAS_TERMINALES_GESTION = ["cerrado", "externo", "perdido", "prop_eliminada"];
+
+// ¿La venta o el alquiler son de la agencia y ya están firmes? (firma confirmada en
+// el mapa, o la cerró una gestión que sigue Cerrada). Un cierre que espera la
+// confirmación de la Dirección todavía no cierra al dueño.
+async function operacionFirmeDeLaAgencia(p) {
+  if (p.cierreConfirmado === true) return true;
+  const f = p.finalizadaPorGestion;
+  if (!f || !f.gestionId) return false;
+  const gs = await db.collection("gestiones").doc(f.gestionId).get();
+  return gs.exists && (gs.data().estadoGestion || "") === "cerrado";
+}
+
+// Pone al día las gestiones de PROPIETARIO de una propiedad según su estado actual.
+// soloAlquiler: al volver al mercado, reabrir solo si es un alquiler (lo usa el
+// repaso diario, que no sabe de dónde venía la propiedad: una venta Cerrada con la
+// propiedad Disponible puede ser un cierre viejo, y eso lo decide una persona).
+async function alinearDueniosConPropiedad(pid, p, { volvioAlMercado = false, soloAlquiler = false, motivo = "" } = {}) {
+  const st = p.status || "available";
+  const vendida = st === "sold" || st === "rented";
+  const enJuego = ESTADOS_PROP_EN_JUEGO.includes(st);
+  if (!vendida && !(enJuego && volvioAlMercado)) return 0;
+  if (enJuego && soloAlquiler && p.type !== "rent") return 0;
+  if (vendida && !(await operacionFirmeDeLaAgencia(p))) return 0;
+  const gs = await db.collection("gestiones").where("propertyId", "==", pid).get();
+  const ahora = new Date().toISOString();
+  const txtSt = st === "rented" ? "Alquilada" : st === "sold" ? "Vendida" : st === "reserved" ? "Reservada" : "Disponible";
+  let n = 0;
+  for (const d of gs.docs) {
+    const g = d.data() || {};
+    const est = g.estadoGestion || "nuevo";
+    let nuevo = null;
+    if (vendida && !ETAPAS_TERMINALES_GESTION.includes(est)) nuevo = "cerrado";
+    else if (enJuego && est === "cerrado") nuevo = "cartera";
+    if (!nuevo) continue;
+    let cliente = null;
+    try { if (g.clientId) { const cd = await db.doc(`clients/${g.clientId}`).get(); if (cd.exists) cliente = cd.data(); } } catch (e) { /* sin datos del cliente */ }
+    if (rolGestionInferido(g, cliente) !== "propietario") continue;
+    await d.ref.update({
+      estadoGestion: nuevo,
+      updatedAt: ahora,
+      historial: admin.firestore.FieldValue.arrayUnion({
+        tipo: "avance", valor: nuevo === "cerrado" ? "Cerrado" : "En cartera", autor: "Sistema", fecha: ahora,
+        nota: motivo || (nuevo === "cerrado"
+          ? `La propiedad figura ${txtSt} por una operación de la agencia`
+          : `La propiedad volvió a estar ${txtSt}`),
+      }),
+    });
+    n++;
+    logger.info(`[dueño ⇄ propiedad] ${pid} (${st}): gestión ${d.id} ${est} -> ${nuevo}.`);
+  }
+  return n;
+}
+
+// Parte de alCambiarPropiedad: solo cuando cambia el estado (o se confirma la firma).
+const sincronizarDuenioConPropiedad = async (event) => {
+  const before = event.data.before.data() || {};
+  const after = event.data.after.data();
+  if (!after) return;
+  const stA = before.status || "available", stD = after.status || "available";
+  const confirmoFirma = before.cierreConfirmado !== true && after.cierreConfirmado === true;
+  if (stA === stD && !confirmoFirma) return;
+  const veniaVendida = stA === "sold" || stA === "rented";
+  await alinearDueniosConPropiedad(event.params.id, after, { volvioAlMercado: veniaVendida });
+};
+
+// Repaso diario: corrige lo que quedó desparejo de antes (o si un evento se perdió).
+async function repasarDueniosYPropiedades() {
+  const snap = await db.collection("properties").where("status", "in", ["sold", "rented", "available", "reserved"]).get();
+  let n = 0;
+  for (const d of snap.docs) {
+    try { n += await alinearDueniosConPropiedad(d.id, d.data() || {}, { volvioAlMercado: true, soloAlquiler: true, motivo: "Puesta al día con el estado de la propiedad" }); }
+    catch (e) { logger.warn(`repasoDueniosYPropiedades ${d.id}:`, e.message); }
+  }
+  logger.info(`[repaso dueño ⇄ propiedad] ${n} gestión(es) puestas al día.`);
+  return n;
+}
+exports.repasoDueniosYPropiedades = onSchedule(
+  { schedule: "35 5 * * *", timeZone: "America/Montevideo", timeoutSeconds: 540, memory: "512MiB" },
+  async () => { await repasarDueniosYPropiedades(); },
+);
+
+// =====================================================================
 // El CLIENTE (no una gestión puntual) se marcó "cerró por afuera" o "perdido".
 // Si es propietario de propiedades que siguen en el mercado, cada una necesita
 // la confirmación del admin para despublicarse. Caso típico: "alquilada por su
@@ -14749,6 +14846,7 @@ const PARTES_PROPIEDAD = {
     ["avisarCierre", avisarCierre],
     ["avisarReserva", avisarReserva],
     ["sincronizarCierresPropiedad", sincronizarCierresPropiedad],
+    ["sincronizarDuenioConPropiedad", sincronizarDuenioConPropiedad],
     ["sincronizarPortales", sincronizarPortales],
   ],
   borrar: [

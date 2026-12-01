@@ -3467,6 +3467,17 @@
       var f = prop.finalizadaPorGestion;
       return prop.cierreConfirmado === true || !!prop.cierre || !!(f && f.gestionId && f.gestionId !== gid);
     }
+    // El DUEÑO sigue a su propiedad: con la propiedad Vendida o Alquilada su gestión
+    // no puede quedar abierta (En cartera o Reservado). Devuelve [título, texto] o null.
+    function trabaDuenioActivo(rol, nuevo, prop){
+      if (rol !== 'propietario' || !prop || ESTADOS_TERMINALES.indexOf(nuevo) >= 0) return null;
+      var st = prop.status || 'available';
+      if (st !== 'sold' && st !== 'rented') return null;
+      var stTxt = st === 'rented' ? 'Alquilada' : 'Vendida';
+      return ['La propiedad figura ' + stTxt, isAdmin
+        ? 'Si la operación se cayó (o terminó el alquiler), poné la propiedad Disponible: el avance del propietario vuelve solo a En cartera.'
+        : 'Si la operación se cayó (o terminó el alquiler), avisale a la Dirección: al ponerla Disponible el avance vuelve solo a En cartera.'];
+    }
     // Lo que impide pasar al DUEÑO a Cerró por afuera o Perdido (null si nada).
     //  - La operación es de la agencia: "cerró por afuera" sería falso.
     //  - Hay una reserva de otro cliente en el mapa: primero se cae esa reserva (si la
@@ -4346,7 +4357,7 @@
         optsGestion = '<option value="cerrado" selected>'+GESTION_ESTADO.cerrado+'</option>' + (reabreCartera ? '<option value="cartera">'+GESTION_ESTADO.cartera+'</option>' : '');
       } else {
         // Cerrado lo pone la Dirección (o cualquiera, si la firma ya está confirmada en el mapa).
-        optsGestion = etapasDe(rol, est).filter(function(k){ return (k !== 'prop_eliminada' || esPropElim) && (k !== 'cerrado' || isAdmin || firmaConfirmada(prop)); }).map(function(k){
+        optsGestion = etapasDe(rol, est).filter(function(k){ return (k !== 'prop_eliminada' || esPropElim) && (k !== 'cerrado' || isAdmin || firmaConfirmada(prop)) && (k === est || !trabaDuenioActivo(rol, k, prop)); }).map(function(k){
           return '<option value="'+k+'"'+(est===k?' selected':'')+'>'+GESTION_ESTADO[k]+'</option>';
         }).join('');
       }
@@ -4895,6 +4906,11 @@
           showToast('La gestión está Cerrada', 'La firma la confirmó la Dirección: solo la Dirección la puede cambiar.');
           repintar(); return false;
         }
+        // El dueño de una propiedad Vendida o Alquilada no puede quedar En cartera ni
+        // Reservado (era la contradicción "Alquilada pero En cartera"). Si la
+        // operación se cayó, se pone la propiedad Disponible y el avance vuelve solo.
+        var traba2 = trabaDuenioActivo(rol, nuevo, prop);
+        if (traba2){ showToast(traba2[0], traba2[1]); repintar(); return false; }
         // El dueño no puede quedar "Cerró por afuera" con una venta de la agencia, ni
         // irse dejando colgada en el mapa la reserva de otro cliente.
         var traba = rol === 'propietario' ? trabaSalidaDuenio(gestionId, anterior, nuevo, prop) : null;
@@ -5347,6 +5363,8 @@
         if (nuevoE === 'cerrado' && !isAdmin && !firmaConfirmada(propM)) return volver('Cerrado lo pone la Dirección cuando confirma la firma en el Mapa de cierres. Cuando el cliente reserve (con seña o sin seña), marcá Reservado.');
         if (antes.estado === 'cerrado' && !isAdmin && !(data.rol === 'propietario' && nuevoE === 'cartera' && propM && PROP_EN_JUEGO.indexOf(propM.status || 'available') >= 0))
           return volver('La gestión está Cerrada: la firma la confirmó la Dirección y solo la Dirección la puede cambiar.');
+        var trabaA = trabaDuenioActivo(data.rol, nuevoE, propM);
+        if (trabaA) return volver(trabaA[0] + '. ' + trabaA[1]);
         var trabaM = data.rol === 'propietario' ? trabaSalidaDuenio(id, antes.estado, nuevoE, propM) : null;
         if (trabaM) return volver(trabaM.titulo + '. ' + trabaM.texto);
         if (antes.estado === 'reservado' && nuevoE !== 'cerrado' && reservaDeEsta(propM, id) && !confirmarCaidaReserva(propM, nuevoE, data.rol)) return volver('');
