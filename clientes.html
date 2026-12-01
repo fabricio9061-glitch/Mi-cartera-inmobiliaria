@@ -313,6 +313,16 @@
     .cc-sub{ grid-area:sub; display:flex; align-items:center; gap:9px; min-width:0; }
     .cc-sub .cc-etapa{ flex:none; }
     .cc-tel{ font-size:.82rem; color:var(--gray-600); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
+    /* Dueño / También interesado, con la propiedad: se ve de un vistazo quién es quién. */
+    .cc-rol{ display:flex; align-items:center; gap:6px; margin-top:10px; font-size:.76rem; line-height:1.3; min-width:0;
+      border-radius:8px; padding:5px 9px; }
+    .cc-rol + .cc-rol{ margin-top:5px; }
+    .cc-rol i{ font-size:.72rem; flex:none; }
+    .cc-rol b{ font-weight:700; flex:none; }
+    .cc-rol span{ min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--gray-600); }
+    .cc-rol em{ font-style:normal; font-weight:600; flex:none; color:var(--gray-500); }
+    .cc-rol.dueno{ background:#fbf5e6; color:#8a6a1f; }
+    .cc-rol.int{ background:#eff6ff; color:#1d4ed8; }
     .cc-meta{ display:flex; flex-wrap:wrap; align-items:center; gap:5px 14px; margin-top:12px; padding-top:10px;
       border-top:1px solid var(--gray-100); font-size:.74rem; color:var(--gray-500); line-height:1.4; }
     .cc-meta > span{ display:inline-flex; align-items:center; gap:5px; white-space:nowrap; }
@@ -877,6 +887,13 @@
     .cq-quien .cc-ico{ margin:-4px -8px 0 0; }
     .cq-tel{ font-size:.82rem; color:var(--gray-600); margin-top:2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
     .cq-tel span{ color:var(--gray-400); }
+    .cq-card.proceso{ border-left-color:#2563eb; }
+    .cq-card.proceso .cq-estado{ color:#1d4ed8; }
+    .cq-card.cerro{ border-left-color:#16a34a; }
+    .cq-card.cerro .cq-estado{ color:#15803d; }
+    .cq-rol{ display:flex; align-items:center; gap:6px; font-size:.72rem; font-weight:700; letter-spacing:.02em; text-transform:uppercase;
+      color:#1d4ed8; margin-bottom:-4px; }
+    .cq-rol span{ text-transform:none; font-weight:500; color:var(--gray-500); letter-spacing:0; }
     .cq-prop{ display:flex; gap:11px; align-items:center; background:var(--gray-50); border:1px solid var(--gray-100); border-radius:11px;
       padding:7px; min-width:0; }
     .cq-prop img{ width:54px; height:42px; border-radius:8px; object-fit:cover; flex:none; background:var(--gray-100); }
@@ -1863,7 +1880,7 @@
     // gestión MANDA (la activa más avanzada, define la etiqueta), la última
     // actividad (lo último que se tocó en cualquiera) y los intereses
     // (comprar/alquilar/vender), que viven en cada gestión.
-    function nuevoAgregado(){ return { total:0, activas:0, cerradas:0, ts:'', manda:null, ult:null, intereses:{}, lead:null, humanoTs:'' }; }
+    function nuevoAgregado(){ return { total:0, activas:0, cerradas:0, ts:'', manda:null, ult:null, intereses:{}, lead:null, humanoTs:'', roles:{ propietario:0, interesado:0 }, propDueno:null, propInteres:null }; }
     function acumularGestion(a, id, g, c){
       a.total++;
       if (g.interes) a.intereses[g.interes] = true;
@@ -1885,6 +1902,13 @@
       // recién llegados se veían como cartera ya captada).
       var rolG = rolDeGestion(g, c || {});
       var e = etapaEfectiva(g, rolG);
+      // Qué es esta persona: dueño (tiene al menos una propiedad suya) o solo
+      // interesado en propiedades de otros. Decide si va en Clientes o en Consultas.
+      a.roles[rolG] = (a.roles[rolG] || 0) + 1;
+      var refRol = { titulo: g.propertyTitle || '', pid: g.propertyId || '', ts: ts, activa: ESTADOS_TERMINALES.indexOf(e) < 0 };
+      var kRol = rolG === 'propietario' ? 'propDueno' : 'propInteres';
+      // La que se muestra en la tarjeta: una en curso antes que una terminada; a igual, la más reciente.
+      if (!a[kRol] || (refRol.activa && !a[kRol].activa) || (refRol.activa === a[kRol].activa && ts > a[kRol].ts)) a[kRol] = refRol;
       if (!a.ult || ts > a.ult.ts) a.ult = { id: id, ts: ts, rol: rolG, titulo: g.propertyTitle || '', estado: e, pid: g.propertyId || '', agente: duenioGestion(g), agenteNombre: g.agentName || '' };
       if (ESTADOS_TERMINALES.indexOf(e) >= 0){
         if (e === 'cerrado') a.cerradas++;
@@ -1935,6 +1959,15 @@
       c._diasSinContacto = diasDesde(c._lastActivity);
       c._lead = a ? a.lead : null;
       c._humanoTs = a ? a.humanoTs : '';
+      // Dueño o interesado. "Solo interesado": todas sus gestiones son de
+      // interesado (comprador o inquilino de una propiedad ajena). Esos van en
+      // Consultas, nunca en Clientes: antes se veían igual que los dueños y se
+      // daba de baja al que no era.
+      c._nDueno = (a && a.roles) ? (a.roles.propietario || 0) : 0;
+      c._nInteres = (a && a.roles) ? (a.roles.interesado || 0) : 0;
+      c._propDueno = a ? a.propDueno : null;
+      c._propInteres = a ? a.propInteres : null;
+      c._soloInteresado = !!(a && a.total && !c._nDueno && c._nInteres);
       // Intereses: los de sus gestiones y, si tenía, el viejo guardado en el cliente.
       c._intereses = a ? Object.keys(a.intereses || {}) : [];
       if (c.interest && c._intereses.indexOf(c.interest) < 0) c._intereses.push(c.interest);
@@ -2053,14 +2086,32 @@
     // null: no es una consulta (se cargó a mano). 'cliente': ya pasó a Clientes.
     // 'pendiente': sin responder. 'contacto': ya se le habló. 'descartada'.
     // Una descartada (o perdida) que vuelve a consultar aparece de nuevo sin responder.
+    // Los que son SOLO interesados (no tienen ninguna propiedad suya) se quedan
+    // siempre en Consultas, aunque avancen o cierren: 'proceso' (visita,
+    // negociación, reserva) y 'cerro' (alquiló o compró). Clientes es para los
+    // dueños. Si después carga una propiedad suya, pasa solo a Clientes.
+    var ETAPAS_EN_PROCESO = ['visita', 'negociacion', 'cartera', 'reservado'];
     function estadoConsulta(c){
-      if (!c || !origenConsulta(c)) return null;
+      if (!c) return null;
+      var portal = !!origenConsulta(c);
+      if (c._soloInteresado){
+        var ri = c._rollupStatus || 'nuevo';
+        if (ri === 'cerrado') return 'cerro';
+        if ((c.descartada || c.archived || ri === 'perdido' || ri === 'externo' || ri === 'prop_eliminada') && !volvioAConsultar(c)) return 'descartada';
+        if (ETAPAS_EN_PROCESO.indexOf(ri) >= 0) return 'proceso';
+        // Cargado a mano por el agente: ya habló con él, no está "sin responder".
+        return (!portal || fueContactada(c)) ? 'contacto' : 'pendiente';
+      }
+      if (!portal) return null;
+      if (c._nDueno) return 'cliente';   // la consulta resultó ser un dueño
       if (c.pasadoAClientes) return 'cliente';
       var rs = c._rollupStatus || 'nuevo';
       if (ETAPAS_DE_CLIENTE.indexOf(rs) >= 0) return 'cliente';
       if ((c.descartada || c.archived || rs === 'perdido' || rs === 'externo') && !volvioAConsultar(c)) return 'descartada';
       return fueContactada(c) ? 'contacto' : 'pendiente';
     }
+    // Las que se ven en la lista de Consultas sin filtro (lo que hay que atender).
+    function consultaAbierta(e){ return e === 'pendiente' || e === 'contacto' || e === 'proceso'; }
     function enClientes(c){ var e = estadoConsulta(c); return e === null || e === 'cliente'; }
     // Lo que dejó el portal: 'Consulta desde InfoCasas: "mensaje" (email: x@y)'.
     function datosLead(c){
@@ -2132,7 +2183,7 @@
         if (!coincideBusqueda(c, term, agenteFiltro)) return;
         var e = estadoConsulta(c);
         if (e === null || e === 'cliente'){ if (!c.archived) r.clientes++; }
-        else if (e !== 'descartada'){ r.consultas++; if (e === 'pendiente') r.pendientes++; }
+        else if (buscando || consultaAbierta(e)){ r.consultas++; if (e === 'pendiente') r.pendientes++; }
       });
       return r;
     }
@@ -2168,7 +2219,8 @@
       var bf = document.getElementById('btnMasFiltros'); if (bf) bf.style.display = cons ? 'none' : '';
       var pf = document.getElementById('crmFiltros'); if (pf && cons && pf.style.display !== 'none') toggleFiltros();
       var or = document.querySelector('.crm-orden'); if (or) or.style.display = cons ? 'none' : '';
-      if (cons){ var tr = document.getElementById('crmTraspaso'); if (tr) tr.style.display = 'none'; }
+      // El traspaso por @agente también se ofrece en Consultas (ahí van los interesados), pero sin "Elegir cuáles".
+      if (cons && _modoSeleccion){ var tr = document.getElementById('crmTraspaso'); if (tr) tr.style.display = 'none'; }
       var g = document.getElementById('crmGrid'); if (g) g.classList.toggle('cq-modo', cons);
     }
 
@@ -2199,8 +2251,9 @@
       document.getElementById('crmStats').innerHTML =
         kpiHtml(f === 'pendiente', n.pendiente, 'Sin responder', n.pendiente ? 'urgente' : 'apagado', "filtrarConsultas('pendiente')") +
         kpiHtml(f === 'contacto', n.contacto, 'En contacto', n.contacto ? '' : 'apagado', "filtrarConsultas('contacto')") +
-        kpiHtml(f === 'descartada', n.descartada, 'Descartadas', n.descartada ? '' : 'apagado', "filtrarConsultas('descartada')") +
-        kpiHtml(false, n.cliente, 'Pasaron a Clientes', n.cliente ? 'verde' : 'apagado', 'verConsultasEnClientes()');
+        kpiHtml(f === 'proceso', n.proceso, 'En proceso', n.proceso ? '' : 'apagado', "filtrarConsultas('proceso')") +
+        kpiHtml(f === 'cerro', n.cerro, 'Cerraron', n.cerro ? 'verde' : 'apagado', "filtrarConsultas('cerro')") +
+        kpiHtml(f === 'descartada', n.descartada, 'Descartadas', n.descartada ? '' : 'apagado', "filtrarConsultas('descartada')");
     }
     function filtrarConsultas(f){ _filtroConsultas = _filtroConsultas === f ? '' : f; renderClients(); }
     // "Pasaron a Clientes" lleva a Clientes con el filtro de origen puesto.
@@ -2213,7 +2266,7 @@
     // ---- La lista de consultas ----
     function renderConsultas(term, agenteFiltro, nTabs){
       var buscando = !!(term || agenteFiltro);
-      var n = { pendiente:0, contacto:0, descartada:0, cliente:0 }, base = [];
+      var n = { pendiente:0, contacto:0, proceso:0, cerro:0, descartada:0, cliente:0 }, base = [];
       clients.forEach(function(c){
         var e = estadoConsulta(c); if (!e) return;
         if (!(buscando || !misClientesOnly || esMio(c))) return;
@@ -2223,8 +2276,10 @@
       });
       pintarFranjaConsultas(n);
       var f = _filtroConsultas;
-      var list = base.filter(function(c){ var e = estadoConsulta(c); return f ? e === f : e !== 'descartada'; });
-      var orden = { pendiente:0, contacto:1, descartada:2 };
+      // Sin filtro: lo que hay que atender. Buscando, todo (también las que
+      // cerraron o se descartaron): si no, "@agente" no encontraba a alguien que ya alquiló.
+      var list = base.filter(function(c){ var e = estadoConsulta(c); return f ? e === f : (buscando || consultaAbierta(e)); });
+      var orden = { pendiente:0, contacto:1, proceso:2, cerro:3, descartada:4 };
       var atDesc = function(c){ return (c.descartada && c.descartada.at) || c.updatedAt || ''; };
       list.sort(function(a, b){
         var ea = estadoConsulta(a), eb = estadoConsulta(b);
@@ -2235,12 +2290,13 @@
         return (b._lastActivity || '').localeCompare(a._lastActivity || '');
       });
       _clientesFiltrados = list;
+      pintarBarraTraspaso(agenteFiltro, list);
       // Resultado: cuántas y qué filtro está puesto.
       var cnt = document.getElementById('crmCount');
       if (cnt) cnt.innerHTML = (buscando ? '<b>' + list.length + '</b> resultado' + (list.length === 1 ? '' : 's') : '<b>' + list.length + '</b> consulta' + (list.length === 1 ? '' : 's')) +
         indicadorSync();
       var ch = document.getElementById('crmChips');
-      if (ch) ch.innerHTML = f ? '<span class="crm-chip">' + esc({ pendiente:'Sin responder', contacto:'En contacto', descartada:'Descartadas' }[f]) +
+      if (ch) ch.innerHTML = f ? '<span class="crm-chip">' + esc({ pendiente:'Sin responder', contacto:'En contacto', proceso:'En proceso', cerro:'Cerraron', descartada:'Descartadas' }[f]) +
         '<button type="button" onclick="filtrarConsultas(\'' + f + '\')" title="Quitar este filtro" aria-label="Quitar filtro"><i class="fas fa-xmark"></i></button></span>' : '';
       var g = document.getElementById('crmGrid');
       if (!list.length){
@@ -2252,6 +2308,8 @@
         } else if (f === 'pendiente'){ titulo = 'Todo respondido'; texto = 'Cuando llegue una consulta nueva, aparece acá.'; }
         else if (f === 'descartada'){ titulo = 'No hay consultas descartadas'; texto = 'Las que descartes quedan acá, por si hay que recuperarlas.'; }
         else if (f === 'contacto'){ titulo = 'Ninguna en contacto'; texto = 'Las consultas a las que ya les escribiste aparecen acá hasta que decidas.'; }
+        else if (f === 'proceso'){ titulo = 'Ninguna en proceso'; texto = 'Los interesados con visita, negociación o reserva aparecen acá.'; }
+        else if (f === 'cerro'){ titulo = 'Ninguno cerró todavía'; texto = 'Los interesados que alquilan o compran quedan acá.'; }
         else {
           titulo = 'No hay consultas pendientes';
           texto = (misClientesOnly ? 'Las consultas de tus propiedades' : 'Las consultas de los portales') + ' aparecen acá apenas llegan.';
@@ -2261,7 +2319,7 @@
         _partes = []; _mostradas = 0;
         return;
       }
-      var etq = { pendiente:'Sin responder', contacto:'En contacto', descartada:'Descartadas' };
+      var etq = { pendiente:'Sin responder', contacto:'En contacto', proceso:'En proceso', cerro:'Cerraron', descartada:'Descartadas' };
       var conteo = {}; list.forEach(function(c){ var e = estadoConsulta(c); conteo[e] = (conteo[e] || 0) + 1; });
       var actual = null;
       pintarPorTandas(g, list.map(function(c){
@@ -2292,7 +2350,9 @@
       // también a los del exterior.
       var wa = waNum(c.phone) || waNum(c.phoneNormalized);
       var tel = wa ? '+' + wa : (c.phone || c.phoneNormalized || '');
-      var p = L.propertyId ? propPorId(L.propertyId) : null;
+      // La propiedad: la de la consulta del portal o, si no, la de su gestión de interesado.
+      var pidQ = L.propertyId || (c._propInteres && c._propInteres.pid) || '';
+      var p = pidQ ? propPorId(pidQ) : null;
       var portal = nombrePortal(c);
       var llegada = fechaLead(c), volvio = volvioAConsultar(c);
       var horas = llegada ? (Date.now() - new Date(llegada).getTime()) / 3600000 : 0;
@@ -2302,6 +2362,8 @@
         cls += ' ' + u;
         estado = volvio ? 'Volvió a consultar ' + relTime(llegada) : (u === 'u-nueva' ? 'Nueva' : 'Sin responder') + (llegada ? ' · llegó ' + relTime(llegada) : '');
       } else if (e === 'contacto') estado = textoContacto(c);
+      else if (e === 'proceso') estado = etiquetaEtapa(c._rollupStatus) + (c._lastActivity ? ' · ' + relTime(c._lastActivity) : '');
+      else if (e === 'cerro') estado = 'Cerró la operación' + (c._lastActivity ? ' · ' + relTime(c._lastActivity) : '');
       else {
         var d = c.descartada || {};
         estado = 'Descartada' + (d.motivo ? ' · ' + (MOTIVOS_DESCARTE[d.motivo] || d.motivo) : '') + (d.por && !(currentUser && d.porUid === currentUser.uid) ? ' · ' + primerNombre(d.por) : '') + (d.at ? ' · ' + relTime(d.at) : '');
@@ -2310,14 +2372,21 @@
       var eraDeQ = _agenteFiltroActual ? coincideAgente(c, _agenteFiltroActual) : '';
       if (eraDeQ && eraDeQ !== 'actual') quien = (quien ? quien + ' · ' : '') + 'era de ' + eraDeQ;
       var titulo = p ? (p.title || 'Propiedad') : '';
+      // Siempre dice que es INTERESADO y en qué propiedad: así no se confunde con el dueño.
+      var rotulo = '<div class="cq-rol"><i class="fas fa-magnifying-glass"></i> Interesado' + (titulo ? ' en esta propiedad' : '') +
+        (c._nInteres > 1 ? ' <span>(y ' + (c._nInteres - 1) + ' más)</span>' : '') + '</div>';
       var prop = p
         ? '<div class="cq-prop"><img src="' + escA(img(p)) + '" alt="" loading="lazy"><div><b title="' + escA(titulo) + '">' + esc(titulo) + '</b><span>' + esc(fmtPrice(p.price, p.currency || 'USD')) + ' · ' + (p.type === 'rent' ? 'Alquiler' : 'Venta') + '</span></div></div>'
-        : L.propertyId
-          ? '<div class="cq-prop sin"><i class="fas fa-house"></i> ' + (_propsCargadas ? 'La propiedad ya no está' : 'Cargando la propiedad…') + '</div>'
+        : pidQ
+          ? '<div class="cq-prop sin"><i class="fas fa-house"></i> ' + (_propsCargadas ? ((c._propInteres && c._propInteres.titulo) ? esc(c._propInteres.titulo) : 'La propiedad ya no está') : 'Cargando la propiedad…') + '</div>'
           : '<div class="cq-prop sin"><i class="fas fa-circle-question"></i> Sin propiedad identificada</div>';
       var acc = '';
       if (e === 'descartada'){
         acc = '<button type="button" class="cq-b" onclick="recuperarConsulta(event,\'' + id + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>';
+      } else if (e === 'proceso' || e === 'cerro'){
+        // Ya avanzó: se le escribe o se abre la ficha. No se "pasa a Clientes" ni se descarta desde acá.
+        if (wa) acc += '<a class="cq-b wa" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i> WhatsApp</a>';
+        acc += '<button type="button" class="cq-b ok" onclick="event.stopPropagation();showClientProfile(\'' + id + '\')"><i class="fas fa-address-card"></i> Ver ficha</button>';
       } else {
         // Con el link de la publicación (el mismo de "Compartir" en el inicio): en
         // WhatsApp se ve con foto, precio y zona.
@@ -2326,15 +2395,16 @@
         if (wa) acc += '<a class="cq-b wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(msgWa) + '" target="_blank" rel="noopener" onclick="contactarConsulta(event,\'' + id + '\',\'whatsapp\')"><i class="fab fa-whatsapp"></i> WhatsApp</a>' +
           '<a class="cq-b" href="tel:+' + wa + '" onclick="contactarConsulta(event,\'' + id + '\',\'llamada\')"><i class="fas fa-phone"></i> Llamar</a>';
         else if (L.email) acc += '<a class="cq-b" href="mailto:' + escA(L.email) + '" onclick="contactarConsulta(event,\'' + id + '\',\'mail\')"><i class="fas fa-envelope"></i> Mail</a>';
-        acc += '<button type="button" class="cq-b ok" onclick="pasarAClientes(event,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>' +
-          '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + id + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
+        // Un interesado no "pasa a Clientes": Clientes es para los dueños.
+        if (!c._soloInteresado) acc += '<button type="button" class="cq-b ok" onclick="pasarAClientes(event,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>';
+        acc += '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + id + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
       }
       return '<article class="' + cls + '" data-id="' + id + '" tabindex="0" onclick="showClientProfile(\'' + id + '\')">' +
         '<div class="cq-estado"><i class="pto"></i><span>' + esc(estado) + '</span>' + (portal ? '<em class="cq-portal">' + esc(portal) + '</em>' : '') + '</div>' +
         '<div class="cq-quien"><div style="min-width:0"><h3 title="' + escA(nombre) + '">' + esc(nombre) + '</h3>' +
           '<div class="cq-tel">' + (tel ? esc(fmtPhone(tel)) : 'Sin teléfono') + (quien ? ' <span>· ' + esc(quien) + '</span>' : '') + '</div></div>' +
           '<button type="button" class="cc-ico" onclick="abrirMenuConsulta(event,\'' + id + '\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button></div>' +
-        prop + (L.mensaje ? '<p class="cq-msg">' + esc(L.mensaje) + '</p>' : '') +
+        (c._soloInteresado ? rotulo : '') + prop + (L.mensaje ? '<p class="cq-msg">' + esc(L.mensaje) + '</p>' : '') +
         '<div class="cq-acc">' + acc + '</div>' +
       '</article>';
     }
@@ -2376,7 +2446,7 @@
     // descartado, se desarchiva. Devuelve true si la pasó.
     function consolidarPase(c, etapa){
       if (!c || !currentUser || ETAPAS_DE_CLIENTE.indexOf(etapa) < 0) return false;
-      if (!origenConsulta(c) || c.pasadoAClientes) return false;
+      if (!origenConsulta(c) || c.pasadoAClientes || c._soloInteresado) return false;
       var marca = { at: new Date().toISOString(), por: miNombre(), porUid: currentUser.uid, auto: true };
       var upd = { pasadoAClientes: marca };
       if (c.archived) upd.archived = false;
@@ -2458,6 +2528,7 @@
         (e !== 'descartada' ? '<button onclick="etapaDesdeMenu(event,\'' + sid + '\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' : '') +
         '<button onclick="cerrarMenuTarjeta();openClientModal(\'' + sid + '\')"><i class="fas fa-edit"></i> Editar datos</button>' +
         (e === 'descartada' ? '<button onclick="cerrarMenuTarjeta();recuperarConsulta(null,\'' + sid + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>'
+          : c._soloInteresado ? ''
           : '<button onclick="cerrarMenuTarjeta();pasarAClientes(null,\'' + sid + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
         (puedeTraspasarCliente(c) ? '<button onclick="cerrarMenuTarjeta();abrirTraspaso(\'' + sid + '\')"><i class="fas fa-right-left"></i> Asignar a otro agente</button>' : '') +
         (isAdmin ? '<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\'' + sid + '\')"><i class="fas fa-trash"></i> Eliminar</button>' : '');
@@ -2474,7 +2545,8 @@
     function pintarConsultaPerfil(c){
       var box = document.getElementById('cpConsulta'); if (!box) return;
       var e = estadoConsulta(c);
-      if (!e || e === 'cliente'){ box.hidden = true; box.innerHTML = ''; ponerBotonLista(c); return; }
+      // El recuadro es de la consulta del portal: sin portal, o si ya avanzó, no va.
+      if (!e || e === 'cliente' || e === 'proceso' || e === 'cerro' || !origenConsulta(c)){ box.hidden = true; box.innerHTML = ''; ponerBotonLista(c); return; }
       var L = datosLead(c), p = L.propertyId ? propPorId(L.propertyId) : null, portal = nombrePortal(c) || 'un portal';
       var fl = fechaLead(c), cuando = fl ? new Date(fl).toLocaleString('es-UY', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' }) : '';
       var id = escA(c.id), tit, sub = [], acc;
@@ -2488,7 +2560,7 @@
         tit = 'Consulta de ' + portal + (cuando ? ' · ' + cuando : '');
         sub.push(e !== 'pendiente' ? textoContacto(c) : volvioAConsultar(c) ? 'Volvió a consultar: sin responder' : 'Sin responder');
         if (p) sub.push('Sobre ' + (p.title || 'la propiedad'));
-        acc = '<button type="button" class="cq-b ok" onclick="pasarAClientes(null,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>' +
+        acc = (c._soloInteresado ? '' : '<button type="button" class="cq-b ok" onclick="pasarAClientes(null,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
           '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + id + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
       }
       box.className = 'cp-consulta ' + e;
@@ -2502,7 +2574,7 @@
     // consulta que todavía no se decidió confunde con "Pasar a Clientes".
     function ponerBotonLista(c){
       var b = document.getElementById('cpListaBtn');
-      if (b) b.style.display = enClientes(c) ? '' : 'none';
+      if (b) b.style.display = (enClientes(c) || c._soloInteresado) ? '' : 'none';
     }
 
     // ---- Dibujar por tandas ----
@@ -2803,6 +2875,20 @@
         pulso = '<div class="cc-pulso consulta"><i class="fas fa-inbox"></i><span>Consultó por '+esc(Lc.autor || 'un portal')+' '+relTime(Lc.fecha)+(pLc && pLc.title ? ' · '+esc(pLc.title) : '')+'</span></div>';
       }
 
+      // Qué es: DUEÑO y de qué propiedad. Antes la tarjeta del dueño y la del
+      // interesado eran iguales y se daba de baja al equivocado.
+      var rolHtml = '';
+      if (c._nDueno){
+        var pd = c._propDueno || {};
+        rolHtml = '<div class="cc-rol dueno" title="'+escA('Dueño'+(pd.titulo ? ' de: '+pd.titulo : ''))+'"><i class="fas fa-house-user"></i><b>Dueño</b>'+
+          (pd.titulo ? '<span>'+esc(pd.titulo)+'</span>' : '')+(c._nDueno > 1 ? '<em>+'+(c._nDueno-1)+'</em>' : '')+'</div>';
+        if (c._nInteres){
+          var pi = c._propInteres || {};
+          rolHtml += '<div class="cc-rol int" title="'+escA('También interesado'+(pi.titulo ? ' en: '+pi.titulo : ''))+'"><i class="fas fa-magnifying-glass"></i><b>También interesado</b>'+
+            (pi.titulo ? '<span>'+esc(pi.titulo)+'</span>' : '')+(c._nInteres > 1 ? '<em>+'+(c._nInteres-1)+'</em>' : '')+'</div>';
+        }
+      }
+
       return '<div class="client-card'+(c.archived?' archived':'')+(sit!=='activo'?' fuera-activo':'')+borde+
         (_modoSeleccion?' cc-selmodo':'')+(sel?' cc-sel':'')+'" data-id="'+escA(c.id)+'" tabindex="0" onclick="'+accion+'" style="cursor:pointer;position:relative">' +
         (_modoSeleccion?'<span class="cc-check"><i class="fas fa-check"></i></span>':'') +
@@ -2818,6 +2904,7 @@
             (phoneDisp?'<span class="cc-tel">'+esc(fmtPhone(phoneDisp))+'</span>':'') +
           '</div>' +
         '</div>' +
+        rolHtml +
         '<div class="cc-meta">'+meta.join('')+'</div>' +
         pulso +
         (c.notes && !NOTA_AUTOMATICA.test(c.notes) ? '<div class="cc-nota">'+esc(c.notes)+'</div>' : '') +
@@ -5616,7 +5703,7 @@
       if (quien) datos.push('Lo cargó ' + quien + (dup.createdAt ? ' el ' + fechaCorta(dup.createdAt, true) : ''));
       if (otros.length) datos.push('También lo trabaja' + (otros.length > 1 ? 'n' : '') + ': ' + otros.join(', '));
       var eDup = estadoConsulta(dup), esCons = !!eDup && eDup !== 'cliente';
-      if (esCons) datos.push('Llegó por una consulta de ' + nombrePortal(dup) + (dup.createdAt ? ' el ' + fechaCorta(dup.createdAt, true) : '') + (eDup === 'descartada' ? ' (descartada)' : ''));
+      if (esCons && origenConsulta(dup)) datos.push('Llegó por una consulta de ' + nombrePortal(dup) + (dup.createdAt ? ' el ' + fechaCorta(dup.createdAt, true) : '') + (eDup === 'descartada' ? ' (descartada)' : ''));
       else if (dup.archived) datos.push('Está archivado');
       if (dup._mismoTel > 1) datos.push('Hay ' + (dup._mismoTel - 1) + ' cliente' + (dup._mismoTel > 2 ? 's' : '') + ' más con este número');
       var titulo = editando ? 'Ese número ya es de otro cliente: <b>' + esc(dup.name || 'Sin nombre') + '</b>.'
@@ -5989,12 +6076,13 @@
       caja.style.display = 'flex';
       if (_modoSeleccion){ pintarBarraSeleccion(); return; }
       var antes = list.filter(function(c){ return coincideAgente(c, agenteFiltro) !== 'actual'; }).length;
+      var enCons = _vista === 'consultas';
       document.getElementById('crmTraspasoTxt').innerHTML =
-        'Estás viendo <b>'+list.length+' cliente'+(list.length===1?'':'s')+'</b> de <b>@'+esc(agenteFiltro)+'</b>' +
+        'Estás viendo <b>'+list.length+(enCons ? ' consulta'+(list.length===1?'':'s') : ' cliente'+(list.length===1?'':'s'))+'</b> de <b>@'+esc(agenteFiltro)+'</b>' +
         (antes ? ' (<b>'+antes+'</b> fueron suyos y hoy son de otro agente)' : '') + '.';
       var acc = document.getElementById('crmTraspasoAcc');
       if (acc) acc.innerHTML =
-        '<button class="crm-banner-btn ghost" onclick="entrarSeleccion()">Elegir cuáles</button>' +
+        (enCons ? '' : '<button class="crm-banner-btn ghost" onclick="entrarSeleccion()">Elegir cuáles</button>') +
         '<button class="crm-banner-btn" onclick="abrirTraspasoLote()">Traspasar todos</button>';
     }
     // Se guardan TODOS los usuarios (para saber el rango de cada dueño) y, aparte,
@@ -6372,7 +6460,7 @@
         if (esAsoc) s.textContent = _vista === 'consultas' ? 'Las consultas de tus propiedades' : 'Tus clientes';
         else if (_vista === 'consultas'){
           if (misClientesOnly && hayBusqueda) s.textContent = 'Buscando en todas las consultas';
-          else s.textContent = misClientesOnly ? 'Las consultas de tus propiedades' : 'Todas las consultas de los portales';
+          else s.textContent = misClientesOnly ? 'Las consultas de tus propiedades' : 'Consultas e interesados de toda la inmobiliaria';
         }
         else if (misClientesOnly && hayBusqueda) s.textContent = 'Buscando en todos los clientes de la inmobiliaria';
         else s.textContent = misClientesOnly ? 'Tus clientes' : 'Todos los clientes de la inmobiliaria';
