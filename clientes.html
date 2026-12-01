@@ -933,6 +933,8 @@
     /* En la tarjeta del cliente: de qué portal vino y si volvió a consultar */
     .cc-meta .cc-origen{ color:#475569; font-weight:600; }
     .cc-meta .cc-origen > i{ color:#64748b; }
+    .cc-meta .cc-eraDe{ color:#92400e; font-weight:600; }
+    .cc-meta .cc-eraDe > i{ color:#b45309; }
     .cc-pulso.consulta{ background:#eff6ff; color:#1d4ed8; }
 
     /* Aviso con botón (Deshacer) */
@@ -1177,7 +1179,7 @@
       <div class="crm-kpis" id="crmStats"></div>
 
       <div class="crm-toolbar">
-        <div class="crm-search"><i class="fas fa-search"></i><input type="text" id="clientSearch" placeholder="Buscar por nombre, teléfono o @agente..." oninput="buscarDiferido()" autocomplete="off" enterkeyhint="search"><button type="button" class="crm-search-x" id="clientSearchX" onclick="limpiarBusqueda()" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" hidden><i class="fas fa-xmark"></i></button></div>
+        <div class="crm-search"><i class="fas fa-search"></i><input type="text" id="clientSearch" placeholder="Buscar por nombre, teléfono o @agente (también los dados de baja)..." oninput="buscarDiferido()" autocomplete="off" enterkeyhint="search"><button type="button" class="crm-search-x" id="clientSearchX" onclick="limpiarBusqueda()" title="Borrar la búsqueda" aria-label="Borrar la búsqueda" hidden><i class="fas fa-xmark"></i></button></div>
         <button type="button" class="crm-btn on" id="misClientesBtn" onclick="toggleMisClientes()" title="Estás viendo solo tus clientes. Tocá para ver los de toda la inmobiliaria."><i class="fas fa-user"></i> Mis clientes</button>
         <button type="button" class="crm-btn" id="btnMasFiltros" onclick="toggleFiltros()" aria-expanded="false" aria-controls="crmFiltros"><i class="fas fa-sliders"></i> Filtros<span class="crm-badge" id="filtrosCount"></span></button>
       </div>
@@ -2089,9 +2091,29 @@
       if (d.length === 8) return '598' + d;          // celular o fijo de Uruguay
       return d.length >= 10 ? d : '';                  // del exterior, sin el "+"
     }
+    // ---- Filtro @agente ----
+    // "@pablo" encuentra los clientes que hoy son de Pablo Y los que fueron suyos.
+    // Cuando a un agente se le quita el acceso o se lo elimina, su cartera pasa a
+    // otro y el cliente cambia de dueño: antes "@pablo" ya no encontraba nada.
+    // El nombre del dueño anterior queda guardado en cada traspaso (traspasos[]),
+    // así que se busca también ahí. Sin tildes ni mayúsculas: "@jose" = "José".
+    function sinTildes(t){ return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); }
+    // 'actual' si hoy es de ese agente; si fue suyo antes, el nombre con que figuraba; si no, ''.
+    function coincideAgente(c, agenteFiltro){
+      if (!agenteFiltro) return 'actual';
+      var f = sinTildes(agenteFiltro);
+      if (sinTildes(c.createdByName || c.ownerName || c.agentName || '').indexOf(f) >= 0) return 'actual';
+      var tras = Array.isArray(c.traspasos) ? c.traspasos : [];
+      for (var i = tras.length - 1; i >= 0; i--){
+        var t = tras[i];
+        if (t && t.deNombre && sinTildes(t.deNombre).indexOf(f) >= 0) return t.deNombre;
+      }
+      return '';
+    }
+    var _agenteFiltroActual = '';
     // Lo que se busca en las dos pestañas por igual: nombre, teléfono, mail y @agente.
     function coincideBusqueda(c, term, agenteFiltro){
-      if (agenteFiltro && ((c.createdByName || c.ownerName || c.agentName || '').toLowerCase()).indexOf(agenteFiltro) < 0) return false;
+      if (agenteFiltro && !coincideAgente(c, agenteFiltro)) return false;
       if (!term) return true;
       var digitos = term.replace(/\D/g, '');
       var telCliente = ((c.phoneNormalized || '') + ' ' + (c.phone || '') + ' ' + (c.areaCode || '')).replace(/\D/g, '');
@@ -2285,6 +2307,8 @@
         estado = 'Descartada' + (d.motivo ? ' · ' + (MOTIVOS_DESCARTE[d.motivo] || d.motivo) : '') + (d.por && !(currentUser && d.porUid === currentUser.uid) ? ' · ' + primerNombre(d.por) : '') + (d.at ? ' · ' + relTime(d.at) : '');
       }
       var quien = esMio(c) ? '' : (c.createdByName || c.ownerName || 'Sin agente asignado');
+      var eraDeQ = _agenteFiltroActual ? coincideAgente(c, _agenteFiltroActual) : '';
+      if (eraDeQ && eraDeQ !== 'actual') quien = (quien ? quien + ' · ' : '') + 'era de ' + eraDeQ;
       var titulo = p ? (p.title || 'Propiedad') : '';
       var prop = p
         ? '<div class="cq-prop"><img src="' + escA(img(p)) + '" alt="" loading="lazy"><div><b title="' + escA(titulo) + '">' + esc(titulo) + '</b><span>' + esc(fmtPrice(p.price, p.currency || 'USD')) + ' · ' + (p.type === 'rent' ? 'Alquiler' : 'Venta') + '</span></div></div>'
@@ -2559,6 +2583,7 @@
         if (mAg){ agenteFiltro = (mAg[1]||'').toLowerCase(); }
         term = rawTerm.replace(/@[^\s]*/, '').trim().toLowerCase();
       }
+      _agenteFiltroActual = agenteFiltro;
       // El subtítulo se recalcula en cada tecla: avisa cuando la búsqueda salió
       // del alcance "Tus clientes".
       updateMisBtn();
@@ -2633,7 +2658,7 @@
         // devolvía vacío y parecía que el cliente no estaba cargado. Es temporal
         // y no pisa tu preferencia: al borrar la búsqueda volvés a ver los tuyos.
         var mio = (buscando || !misClientesOnly) || esMio(c);
-        var agMatch = !agenteFiltro || (((c.createdByName||c.ownerName||c.agentName||'').toLowerCase()).indexOf(agenteFiltro) >= 0);
+        var agMatch = !agenteFiltro || !!coincideAgente(c, agenteFiltro);
         if (m && archMatch && mio && agMatch) base++;
         var rs = rollupStatus(c);
         var matchStatus = !sf || rs===sf || (sf==='singestion' && rs==='sinavance');
@@ -2750,6 +2775,9 @@
       // Llegó por una consulta de un portal (y ya es cliente): de dónde vino.
       if (origenConsulta(c)) meta.push('<span class="cc-origen" title="Llegó por una consulta de '+escA(nombrePortal(c))+'"><i class="fas fa-inbox"></i>'+esc(nombrePortal(c))+'</span>');
       if (!esMio(c) && (c.createdByName||c.ownerName)) meta.push('<span><i class="fas fa-user-tie"></i>'+esc(c.createdByName||c.ownerName)+'</span>');
+      // Buscando "@pablo": si llegó porque FUE de Pablo (hoy es de otro), se dice.
+      var eraDe = _agenteFiltroActual ? coincideAgente(c, _agenteFiltroActual) : '';
+      if (eraDe && eraDe !== 'actual') meta.push('<span class="cc-eraDe" title="Antes era de '+escA(eraDe)+'"><i class="fas fa-clock-rotate-left"></i>Era de '+esc(eraDe)+'</span>');
       if (otrosEnLista.length){
         meta.push('<span class="cc-enlista" title="También lo trabajan: '+escA(otrosEnLista.map(function(x){return x.nombre;}).join(', '))+'">'+
           otrosEnLista.slice(0,3).map(function(x){ return '<span>'+esc(iniciales(x.nombre))+'</span>'; }).join('')+
@@ -5960,8 +5988,10 @@
       }
       caja.style.display = 'flex';
       if (_modoSeleccion){ pintarBarraSeleccion(); return; }
+      var antes = list.filter(function(c){ return coincideAgente(c, agenteFiltro) !== 'actual'; }).length;
       document.getElementById('crmTraspasoTxt').innerHTML =
-        'Estás viendo <b>'+list.length+' cliente'+(list.length===1?'':'s')+'</b> de <b>@'+esc(agenteFiltro)+'</b>.';
+        'Estás viendo <b>'+list.length+' cliente'+(list.length===1?'':'s')+'</b> de <b>@'+esc(agenteFiltro)+'</b>' +
+        (antes ? ' (<b>'+antes+'</b> fueron suyos y hoy son de otro agente)' : '') + '.';
       var acc = document.getElementById('crmTraspasoAcc');
       if (acc) acc.innerHTML =
         '<button class="crm-banner-btn ghost" onclick="entrarSeleccion()">Elegir cuáles</button>' +
