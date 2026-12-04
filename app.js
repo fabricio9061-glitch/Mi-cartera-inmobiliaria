@@ -4891,6 +4891,9 @@
     } else if (_pendiente) {
       botonesBaja.push(`<button class="ml-btn ml-btn-ghost" disabled style="opacity:.65;cursor:default"><i class="fas fa-hourglass-half"></i> Baja solicitada</button>`);
       bajaHint = `<div class="ml-section"><div class="ml-note warn"><i class="fas fa-paper-plane"></i><div>Tu pedido de baja ya está con el administrador. Hasta que lo resuelva, la propiedad sigue publicada. Te va a llegar un aviso con la respuesta.</div></div></div>`;
+    } else if (bajaSinAprobacion(_pB.id)) {
+      botonesBaja.push(`<button class="ml-btn ml-btn-danger" onclick="pedirBaja()"><i class="fas fa-circle-stop"></i> Dar de baja de todos</button>`);
+      bajaHint = `<details class="ml-more"><summary><i class="fas fa-chevron-right"></i>Cómo funciona la baja</summary><div class="ml-note info"><i class="fas fa-circle-info"></i><div>Tus propiedades se despublican al instante, sin esperar aprobación.</div></div></details>`;
     } else {
       botonesBaja.push(`<button class="ml-btn ml-btn-danger" onclick="pedirBaja()"><i class="fas fa-circle-stop"></i> Pedir baja de todos</button>`);
       bajaHint = `<details class="ml-more"><summary><i class="fas fa-chevron-right"></i>Cómo funciona la baja</summary><div class="ml-note info"><i class="fas fa-circle-info"></i><div>La baja la confirma el administrador. Si la operación se cerró con la agencia, no hace falta pedir nada: cerrá la <strong>gestión en Clientes</strong> y la propiedad se da de baja sola.</div></div></details>`;
@@ -4926,16 +4929,32 @@
   }
   // El agente pide la baja: le llega al admin a la campanita, con el motivo.
   // No toca la propiedad — sigue publicada hasta que el admin decida.
+  // Administración y los Agentes Asociados dan de baja sus propias propiedades sin esperar aprobación
+  // (el servidor vuelve a verificar rango y dueño en pedirBajaPropiedad).
+  function bajaSinAprobacion(id) {
+    const p = properties.find(x => x.id === id);
+    return !!(userProfile && (userProfile.rank === 'administracion' || userProfile.rank === 'agente_asociado') && currentUser && p && p.ownerId === currentUser.uid);
+  }
   async function pedirBaja() {
     if (!mlModalPropId) return;
-    const motivo = prompt('¿Por qué hay que dar de baja esta propiedad?\n\nEl pedido le llega al administrador, que decide si la despublica o la mantiene.\n\nEj: el propietario la retiró · se cerró por afuera · está duplicada');
+    const directa = bajaSinAprobacion(mlModalPropId);
+    const motivo = prompt(directa
+      ? '¿Por qué das de baja esta propiedad?\n\nSe despublica ahora mismo de la web y de los portales.\n\nEj: el propietario la retiró · se cerró por afuera · está duplicada'
+      : '¿Por qué hay que dar de baja esta propiedad?\n\nEl pedido le llega al administrador, que decide si la despublica o la mantiene.\n\nEj: el propietario la retiró · se cerró por afuera · está duplicada');
     if (motivo === null) return;
     if (!String(motivo).trim()) { showToast('Falta el motivo', 'Sin motivo el administrador no puede decidir', 'fa-comment-dots'); return; }
     const id = mlModalPropId, body = document.getElementById('mlModalBody');
     ensureMLStyles();
-    body.innerHTML = '<div class="ml-ui"><div class="ml-loading"><div class="sp"></div><p>Enviando el pedido...</p></div></div>';
+    body.innerHTML = `<div class="ml-ui"><div class="ml-loading"><div class="sp"></div><p>${directa ? 'Despublicando...' : 'Enviando el pedido...'}</p></div></div>`;
     try {
-      await firebase.functions().httpsCallable('pedirBajaPropiedad')({ propertyId: id, motivo: String(motivo).trim() });
+      const r = await firebase.functions().httpsCallable('pedirBajaPropiedad')({ propertyId: id, motivo: String(motivo).trim() });
+      if (r && r.data && r.data.despublicada) {
+        const pd = properties.find(x => x.id === id);
+        if (pd) pd.status = 'archived';
+        showToast('Propiedad despublicada', 'Salió del sitio; los portales se sincronizan solos', 'fa-check');
+        openMLModal(id);
+        return;
+      }
       // Se marca al toque en local: el snapshot llega unos instantes después y sin
       // esto el botón volvería a decir "Pedir baja" invitando a mandarlo dos veces.
       const p = properties.find(x => x.id === id);
