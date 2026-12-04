@@ -3610,16 +3610,38 @@ exports.pedirBajaPropiedad = onCall(async (request) => {
     throw new HttpsError("already-exists", "Ya hay un pedido de baja esperando la decisión del administrador.");
   }
   if (p.status === "archived") throw new HttpsError("failed-precondition", "Esta propiedad ya está dada de baja.");
-  const adm = await getAdminUser();
-  if (!adm) throw new HttpsError("failed-precondition", "No se encontró al administrador para avisarle. Avisale por otra vía.");
 
   let quien = "Un agente";
+  let perfil = null;
   try {
     const u = await db.doc(`users/${uid}`).get();
-    if (u.exists) quien = u.data().name || u.data().email || quien;
+    if (u.exists) { perfil = u.data(); quien = perfil.name || perfil.email || quien; }
   } catch (e) { logger.warn("pedirBajaPropiedad: no se pudo leer el nombre del agente:", e.message); }
 
   const titulo = p.title || "sin título";
+
+  // Administración no necesita aprobación: cuando da de baja UNA DE SUS propiedades
+  // (exigirAgente ya verificó que es la dueña), se despublica al instante, igual
+  // que si la Dirección hubiera tocado "Despublicar" en la campanita. El espejo de
+  // estado la baja de Mercado Libre y los feeds de los portales la excluyen.
+  // Los demás agentes siguen pidiendo la baja como siempre.
+  if (perfil && perfil.status === "approved" && perfil.rank === "administracion" && p.ownerId === uid) {
+    const ahora = new Date().toISOString();
+    await ref.update({
+      status: "archived",
+      archivedAt: ahora,
+      updatedAt: ahora,
+      despubResolucion: { resultado: "despublicada", por: quien, uid, at: ahora, sinAprobacion: true },
+      motivoBaja: "pedido_agente",
+      motivoBajaTexto: motivo ? `${quien}: ${motivo}` : `${quien} la dio de baja`,
+    });
+    logger.info(`[baja directa] ${propertyId}: ${quien} (Administración)${motivo ? ` — ${motivo}` : ""}`);
+    return { ok: true, despublicada: true };
+  }
+
+  const adm = await getAdminUser();
+  if (!adm) throw new HttpsError("failed-precondition", "No se encontró al administrador para avisarle. Avisale por otra vía.");
+
   await notificarDireccion({
     type: "despublicar_confirmar",
     propertyId,
