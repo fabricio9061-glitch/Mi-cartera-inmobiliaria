@@ -561,11 +561,7 @@
     .tit-sug{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; background:var(--gold-soft); border:1px solid rgba(201,162,39,.35); border-radius:11px; padding:10px 12px; margin:-2px 0 16px; font-size:.86rem; color:#5f4a10; line-height:1.45; }
     .tit-sug[hidden]{ display:none; }
     .tit-sug > i{ color:var(--gold); }
-    .tit-sug .ts-tit{ flex:1; }
-    .tit-sug .ts-op{ flex-basis:100%; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-    .tit-sug .ts-op + .ts-op{ border-top:1px dashed rgba(201,162,39,.35); padding-top:8px; }
-    .tit-sug .ts-op span{ flex:1; min-width:200px; }
-    .tit-sug .ts-op small{ color:#9a8445; white-space:nowrap; }
+    .tit-sug span{ flex:1; min-width:200px; }
     .tit-sug button{ border:0; border-radius:8px; background:var(--ink); color:#fff; font-family:inherit; font-size:.82rem; font-weight:600; padding:7px 14px; cursor:pointer; }
 
     /* Paso 7: precio por m² */
@@ -1011,15 +1007,15 @@
     }
 
     // ---- Ayudas que salen de lo cargado ----
-    // Títulos armados con lo que ya se cargó, con la forma que usa la
-    // inmobiliaria: "Venta de apartamento de 2 dormitorios en Pocitos |
-    // Excelente ubicación". Se proponen dos; nunca se escriben solos.
+    // Un título armado con lo que ya se cargó, que siempre empieza con la
+    // operación: "Venta de apartamento de 2 dormitorios en Pocitos". Se
+    // propone; nunca se escribe solo.
     const NOMBRE_TIPO = { casa: 'casa', apartamento: 'apartamento', terreno: 'terreno', local: 'local comercial', oficina: 'oficina', galpon: 'galpón', campo: 'campo',
       chacra: 'chacra', cochera: 'cochera', llave: 'llave de negocio', habitacion: 'habitación', otro: 'inmueble' };
-    function titulosSugeridos() {
+    function tituloSugerido() {
       const tipo = _v('propRealEstateType'), alq = _v('propType') === 'rent';
       const lugar = _v('propCiudad') || _v('propDepartamento');
-      if (!lugar) return [];
+      if (!lugar) return '';
       const viv = tipo === 'casa' || tipo === 'apartamento';
       const d = parseInt(_v('propBedrooms'), 10), b = parseInt(_v('propBathrooms'), 10);
       const m2 = parseFloat(_v('propBuiltArea')) > 0 ? parseFloat(_v('propBuiltArea')) : parseFloat(_v('propTotalArea'));
@@ -1033,33 +1029,28 @@
       const coch = parseInt((_fc('PARKING_LOTS') || {}).value, 10);
       if (tipo !== 'cochera') { if (coch > 1) extras.push('garaje para ' + coch); else if (coch === 1) extras.push('garaje'); }
       [['HAS_SWIMMING_POOL', 'piscina'], ['HAS_GRILL', 'parrillero'], ['HAS_GARDEN', 'jardín'], ['HAS_TERRACE', 'terraza'], ['HAS_BALCONY', 'balcón'], ['HAS_PATIO', 'patio'], ['FURNISHED', 'amoblado']]
-        .forEach(([id, txt]) => { if (marcado(id) && extras.length < 2) extras.push(txt); });
+        .forEach(([id, txt]) => { if (marcado(id) && extras.length < 3) extras.push(txt); });
       if (extras.length) t += ' con ' + unirY(extras);
       if (marcado('IN_GATED_COMMUNITY')) t += ', en barrio cerrado';
-      const vivir = viv || tipo === 'habitacion' || tipo === 'chacra';
-      const cierres = alq
-        ? ['Excelente ubicación', vivir ? 'Ideal para entrar a vivir' : 'Muy buena oportunidad']
-        : ['Excelente ubicación', vivir ? 'Una oportunidad para vivir o invertir' : 'Una oportunidad para invertir'];
-      // Corto para los 60 caracteres: se suma el departamento ("en Unión, Montevideo").
-      const dep = _v('propDepartamento'), tDep = (_v('propCiudad') && dep && dep !== lugar) ? t.replace(` en ${lugar}`, ` en ${lugar}, ${dep}`) : t;
-      return cierres.map(c => (`${t} | ${c}`.length < 60 ? `${tDep} | ${c}` : `${t} | ${c}`));
+      // Corto para los 60 caracteres: primero se suma el departamento
+      // ("en Unión, Montevideo") y, si sigue corto, "| Excelente ubicación".
+      const dep = _v('propDepartamento');
+      if (t.length < 60 && _v('propCiudad') && dep && dep !== lugar) t = t.replace(` en ${lugar}`, ` en ${lugar}, ${dep}`);
+      if (t.length < 60) t += ' | Excelente ubicación';
+      return t;
     }
     function pintarTituloSugerido() {
       const el = document.getElementById('titSug');
       if (!el) return;
       const actual = String(_v('propTitle') || '').trim();
-      const sugs = titulosSugeridos().filter(x => normTxt(x) !== normTxt(actual));
-      if (!sugs.length || actual.length >= 60) { el.hidden = true; el.innerHTML = ''; return; }
-      el.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i><b class="ts-tit">Sugerencias</b>` + sugs.map((x, i) =>
-        `<div class="ts-op"><span>${esc(x)} <small>(${x.length} caracteres)</small></span><button type="button" onclick="usarTituloSugerido(${i})">${actual ? 'Reemplazar' : 'Usar'}</button></div>`).join('');
+      const sug = tituloSugerido();
+      if (!sug || actual.length >= 60 || normTxt(sug) === normTxt(actual)) { el.hidden = true; el.innerHTML = ''; return; }
+      el.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i><span><b>Sugerencia:</b> ${esc(sug)}</span><button type="button" onclick="usarTituloSugerido()">${actual ? 'Reemplazar' : 'Usar'}</button>`;
       el.hidden = false;
     }
-    function usarTituloSugerido(i) {
+    function usarTituloSugerido() {
       const t = document.getElementById('propTitle');
-      const actual = String(t.value || '').trim();
-      const sugs = titulosSugeridos().filter(x => normTxt(x) !== normTxt(actual));
-      if (!sugs[i || 0]) return;
-      t.value = sugs[i || 0];
+      t.value = tituloSugerido();
       t.dispatchEvent(new Event('input', { bubbles: true }));
       actualizarContadorTitulo(); pintarTituloSugerido();
       t.focus();
