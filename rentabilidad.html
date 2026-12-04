@@ -174,6 +174,21 @@
     .cl-v{ text-align:right; font-weight:700; font-variant-numeric:tabular-nums; color:var(--ink); white-space:nowrap; }
     .cl-v small{ display:block; font-weight:500; color:var(--muted); font-size:.75rem; white-space:normal; }
     .cl-mas{ margin-top:8px; }
+    /* Un botón por mes, del más nuevo al más viejo: tocás uno y abajo salen sus cierres. */
+    .chips{ display:flex; gap:8px; overflow-x:auto; overscroll-behavior-x:contain; padding:4px 0 10px; margin:10px 0 2px; scrollbar-width:thin; }
+    .chip{ flex:0 0 auto; min-width:118px; text-align:left; border:1px solid var(--line); background:#fff; border-radius:12px; padding:10px 12px; cursor:pointer; font:inherit; }
+    .chip .m{ font-family:'Cormorant Garamond',serif; font-size:1.15rem; font-weight:600; color:var(--ink); line-height:1; white-space:nowrap; }
+    .chip .c{ font-size:.74rem; color:var(--muted); margin-top:4px; white-space:nowrap; }
+    .chip .v{ font-size:.84rem; font-weight:700; color:var(--ink); font-variant-numeric:tabular-nums; margin-top:2px; white-space:nowrap; }
+    .chip .sp{ display:flex; gap:2px; margin-top:7px; height:4px; }
+    .chip .sp i{ flex:1; background:var(--ink); border-radius:2px; opacity:.85; }
+    .chip[aria-pressed="true"]{ background:var(--ink); border-color:var(--ink); }
+    .chip[aria-pressed="true"] .m, .chip[aria-pressed="true"] .v{ color:#fff; }
+    .chip[aria-pressed="true"] .c{ color:#c5cfdc; } .chip[aria-pressed="true"] .sp i{ background:var(--gold); }
+    .chip.vac:not([aria-pressed="true"]){ opacity:.55; }
+    @media (hover:hover){ .chip:not([aria-pressed="true"]):hover{ border-color:#c9d0d9; } }
+    .cl-res{ display:flex; justify-content:space-between; gap:6px 14px; flex-wrap:wrap; font-size:.88rem; color:var(--muted); padding:12px 0 0; margin-top:4px; border-top:1px solid var(--line-2); }
+    .cl-res b{ color:var(--ink); font-variant-numeric:tabular-nums; }
     @media (max-width:720px){
       .cl-f{ grid-template-columns:minmax(0,1fr) auto; }
       .cl-t{ white-space:normal; }
@@ -334,11 +349,13 @@
     <section class="panel solo" aria-labelledby="hCl">
       <div class="cl-cab">
         <div>
-          <h2 id="hCl">Cierres del período</h2>
-          <div class="cl-ley" aria-hidden="true"><span><i class="c-agencia"></i>Para la agencia</span><span><i class="c-gente"></i>Agente, equipo y referidos</span></div>
+          <h2 id="hCl">Cierres por mes</h2>
+          <p class="ayuda" style="margin-bottom:0">Tocá un mes para ver qué se cerró.</p>
         </div>
       </div>
-      <div id="cierres" style="margin-top:10px"></div>
+      <div class="chips" id="clMeses" role="group" aria-label="Elegir el mes"></div>
+      <div class="cl-ley" aria-hidden="true"><span><i class="c-agencia"></i>Para la agencia</span><span><i class="c-gente"></i>Agente, equipo y referidos</span></div>
+      <div id="cierres" style="margin-top:4px"></div>
     </section>
 
     <section class="panel solo" aria-labelledby="hGs">
@@ -710,7 +727,7 @@
     pintarMeses(r, meses);
     pintarCategorias(t);
     pintarAgentes(t);
-    pintarCierres(t);
+    pintarCierres(r);
     pintarGastos(meses);
   }
 
@@ -859,15 +876,51 @@
     el.innerHTML = filasBarras(lista, 'var(--ink)');
   }
   let _verTodos = false;
-  function pintarCierres(t) {
+  // Cierres por mes: un botón por mes (del actual hacia atrás, hasta el primer cierre)
+  // con cuántos hubo y cuánto le dejaron a la agencia. Arranca en el último mes del
+  // período elegido arriba; tocar otro mes cambia solo esta lista.
+  let _clMes = '', _clBase = '';
+  function pintarCierres(r) {
+    const nuevo = _clBase !== r.hasta;
+    if (nuevo) { _clBase = r.hasta; _clMes = r.hasta; _verTodos = false; }
+    const hoy = mesActual();
+    let primero = hoy;
+    S.cierres.concat(S.pendientes).forEach((x) => { if (x.mes && x.mes < primero) primero = x.mes; });
+    if (r.desde < primero) primero = r.desde;
+    const meses = mesesEntre(primero, hoy).reverse().slice(0, 36);
+    if (!meses.includes(_clMes)) _clMes = meses[0];
+    const porMes = {};
+    S.cierres.forEach((x) => { (porMes[x.mes] = porMes[x.mes] || []).push(x); });
+    const neto = (l) => l.reduce((a, x) => a + conv(x.neto, x.moneda), 0);
+    const cuantos = (n) => (n === 1 ? '1 cierre' : n + ' cierres');
+    $('clMeses').innerHTML = meses.map((m) => {
+      const l = porMes[m] || [];
+      return '<button type="button" class="chip' + (l.length ? '' : ' vac') + '" data-m="' + m + '" aria-pressed="' + (m === _clMes) + '">' +
+        '<div class="m">' + mesCorto(m, anioDe(m) !== anioDe(hoy)) + (m === hoy ? ' · hoy' : '') + '</div>' +
+        '<div class="c">' + (l.length ? cuantos(l.length) : 'sin cierres') + '</div>' +
+        '<div class="v">' + (l.length ? fmt(neto(l)) : '—') + '</div>' +
+        '<div class="sp">' + l.slice(0, 12).map(() => '<i></i>').join('') + '</div></button>';
+    }).join('');
+    $('clMeses').querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+      const c = $('clMeses'), x = c.scrollLeft;
+      _clMes = b.dataset.m; _verTodos = false; pintarCierres(r); c.scrollLeft = x;
+    }));
+    const sel = $('clMeses').querySelector('[aria-pressed="true"]');
+    if (sel && nuevo) { const c = $('clMeses'); c.scrollLeft = Math.max(0, sel.offsetLeft - c.offsetLeft - 8); }
+
     const el = $('cierres');
-    const lista = t.cierres.slice().sort((a, b) => conv(b.neto, b.moneda) - conv(a.neto, a.moneda));
+    const nombre = nombreMes(_clMes, anioDe(_clMes) !== anioDe(hoy));
+    const Nombre = nombre.charAt(0).toUpperCase() + nombre.slice(1);
+    const pend = S.pendientes.filter((x) => x.mes === _clMes).length;
+    const avisoPend = pend ? ' Hay ' + (pend === 1 ? 'uno' : pend) + ' esperando confirmación en el <a href="mapa-cierres.html">Mapa de cierres</a>.' : '';
+    const lista = (porMes[_clMes] || []).slice().sort((a, b) => conv(b.neto, b.moneda) - conv(a.neto, a.moneda));
     if (!lista.length) {
-      el.innerHTML = '<p class="vacio">No hay cierres confirmados en este período.' +
-        (t.pend.n ? ' Hay ' + (t.pend.n === 1 ? 'uno' : t.pend.n) + ' esperando confirmación en el <a href="mapa-cierres.html">Mapa de cierres</a>.' : '') + '</p>';
+      el.innerHTML = '<p class="vacio">No hubo cierres confirmados en ' + esc(nombre) + '.' + avisoPend + '</p>';
       return;
     }
     const TOPE = 8, ver = _verTodos ? lista : lista.slice(0, TOPE);
+    const nAlq = lista.filter((x) => x.tipo !== 'venta').length, nVen = lista.length - nAlq;
+    const tipos = [nAlq ? (nAlq === 1 ? '1 alquiler' : nAlq + ' alquileres') : '', nVen ? (nVen === 1 ? '1 venta' : nVen + ' ventas') : ''].filter(Boolean).join(', ');
     el.innerHTML = '<div class="cl">' + ver.map((x) => {
       const b = x.bruto || 1;
       const pa = x.neto / b * 100, pg = (x.aAgente + x.aOtros) / b * 100;
@@ -877,10 +930,12 @@
         '<div class="cl-s" role="img" aria-label="' + esc(Math.round(pa) + '% para la agencia') + '"><i class="c-agencia" style="width:' + pa + '%"></i><i class="c-gente" style="width:' + pg + '%"></i></div>' +
         '<div class="cl-v">' + fmt(conv(x.neto, x.moneda)) + enOtra + '</div></div>';
     }).join('') + '</div>' +
-      (lista.length > TOPE ? '<button type="button" class="btn sec cl-mas" onclick="_verTodos=!_verTodos;pintar()">' + (_verTodos ? 'Ver menos' : 'Ver los ' + lista.length + ' cierres') + '</button>' : '');
+      (lista.length > TOPE ? '<button type="button" class="btn sec cl-mas" id="clVer">' + (_verTodos ? 'Ver menos' : 'Ver los ' + lista.length + ' cierres') + '</button>' : '') +
+      '<div class="cl-res"><span>' + esc(Nombre) + ': <b>' + cuantos(lista.length) + '</b> (' + tipos + ')</span><span>Le quedaron <b>' + fmt(neto(lista)) + '</b> a la agencia</span></div>' +
+      (avisoPend ? '<p class="cob-pendtxt">' + avisoPend.trim() + '</p>' : '');
+    const vt = $('clVer'); if (vt) vt.addEventListener('click', () => { _verTodos = !_verTodos; pintarCierres(r); });
   }
 
-  const mesYAnio = (ym) => MES_C[Number(ym.slice(5, 7)) - 1] + ' ' + ym.slice(0, 4);
   function vigencia(g) {
     if (g.tipo !== 'fijo') return g.desde ? 'en ' + nombreMes(g.desde, true) : '';
     if (g.desde && g.hasta) return 'de ' + mesYAnio(g.desde) + ' a ' + mesYAnio(g.hasta);
