@@ -3620,12 +3620,13 @@ exports.pedirBajaPropiedad = onCall(async (request) => {
 
   const titulo = p.title || "sin título";
 
-  // Administración no necesita aprobación: cuando da de baja UNA DE SUS propiedades
+  // Administración y los Agentes Asociados no necesitan aprobación: cuando dan de
+  // baja UNA DE SUS propiedades
   // (exigirAgente ya verificó que es la dueña), se despublica al instante, igual
   // que si la Dirección hubiera tocado "Despublicar" en la campanita. El espejo de
   // estado la baja de Mercado Libre y los feeds de los portales la excluyen.
   // Los demás agentes siguen pidiendo la baja como siempre.
-  if (perfil && perfil.status === "approved" && perfil.rank === "administracion" && p.ownerId === uid) {
+  if (perfil && perfil.status === "approved" && ["administracion", RANGO_ASOCIADO].includes(perfil.rank) && p.ownerId === uid) {
     const ahora = new Date().toISOString();
     await ref.update({
       status: "archived",
@@ -3635,7 +3636,7 @@ exports.pedirBajaPropiedad = onCall(async (request) => {
       motivoBaja: "pedido_agente",
       motivoBajaTexto: motivo ? `${quien}: ${motivo}` : `${quien} la dio de baja`,
     });
-    logger.info(`[baja directa] ${propertyId}: ${quien} (Administración)${motivo ? ` — ${motivo}` : ""}`);
+    logger.info(`[baja directa] ${propertyId}: ${quien} (${perfil.rank})${motivo ? ` — ${motivo}` : ""}`);
     return { ok: true, despublicada: true };
   }
 

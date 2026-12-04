@@ -4893,7 +4893,7 @@
       bajaHint = `<div class="ml-section"><div class="ml-note warn"><i class="fas fa-paper-plane"></i><div>Tu pedido de baja ya está con el administrador. Hasta que lo resuelva, la propiedad sigue publicada. Te va a llegar un aviso con la respuesta.</div></div></div>`;
     } else if (bajaSinAprobacion(_pB.id)) {
       botonesBaja.push(`<button class="ml-btn ml-btn-danger" onclick="pedirBaja()"><i class="fas fa-circle-stop"></i> Dar de baja de todos</button>`);
-      bajaHint = `<details class="ml-more"><summary><i class="fas fa-chevron-right"></i>Cómo funciona la baja</summary><div class="ml-note info"><i class="fas fa-circle-info"></i><div>Como sos de Administración, tus propiedades se despublican al instante, sin esperar aprobación.</div></div></details>`;
+      bajaHint = `<details class="ml-more"><summary><i class="fas fa-chevron-right"></i>Cómo funciona la baja</summary><div class="ml-note info"><i class="fas fa-circle-info"></i><div>Tus propiedades se despublican al instante, sin esperar aprobación.</div></div></details>`;
     } else {
       botonesBaja.push(`<button class="ml-btn ml-btn-danger" onclick="pedirBaja()"><i class="fas fa-circle-stop"></i> Pedir baja de todos</button>`);
       bajaHint = `<details class="ml-more"><summary><i class="fas fa-chevron-right"></i>Cómo funciona la baja</summary><div class="ml-note info"><i class="fas fa-circle-info"></i><div>La baja la confirma el administrador. Si la operación se cerró con la agencia, no hace falta pedir nada: cerrá la <strong>gestión en Clientes</strong> y la propiedad se da de baja sola.</div></div></details>`;
@@ -4929,11 +4929,11 @@
   }
   // El agente pide la baja: le llega al admin a la campanita, con el motivo.
   // No toca la propiedad — sigue publicada hasta que el admin decida.
-  // Administración da de baja sus propias propiedades sin esperar aprobación
+  // Administración y los Agentes Asociados dan de baja sus propias propiedades sin esperar aprobación
   // (el servidor vuelve a verificar rango y dueño en pedirBajaPropiedad).
   function bajaSinAprobacion(id) {
     const p = properties.find(x => x.id === id);
-    return !!(userProfile && userProfile.rank === 'administracion' && currentUser && p && p.ownerId === currentUser.uid);
+    return !!(userProfile && (userProfile.rank === 'administracion' || userProfile.rank === 'agente_asociado') && currentUser && p && p.ownerId === currentUser.uid);
   }
   async function pedirBaja() {
     if (!mlModalPropId) return;
