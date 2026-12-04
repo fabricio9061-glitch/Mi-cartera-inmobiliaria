@@ -322,6 +322,8 @@
     .fx-prog span{ display:block; height:100%; background:linear-gradient(90deg,#c9a227,#e0c25f); transition:width .3s }
     .fx-prog-txt{ font-size:.74rem; color:var(--muted,#8a93a3) }
 
+    /* Al arrastrar el pin quedaba un recuadro negro (el foco del teclado). */
+    #propMapa .leaflet-marker-icon:focus:not(:focus-visible){ outline:none; }
     .ubic-sug{ margin-top:7px; padding:8px 11px; border-radius:9px; background:#fdf8e9;
       border:1px solid #ecd9a0; font-size:.82rem; color:#7a6420 }
     .ubic-sug a{ color:#8a6d1f; font-weight:600; text-decoration:underline; cursor:pointer }
@@ -734,7 +736,7 @@
         </div>
 
         <div class="pf-sec" id="sec2">
-          <div class="pf-sec-head"><span class="n">2</span><div><h3>Ubicación</h3><small>Escribí la dirección y tocá <b>Buscar en el mapa</b>: el pin y el barrio se ponen solos. También podés tocar el mapa donde está la propiedad.</small></div></div>
+          <div class="pf-sec-head"><span class="n">2</span><div><h3>Ubicación</h3><small>Escribí la dirección y tocá <b>Buscar en el mapa</b>: el pin y el barrio se ponen solos. También podés tocar el mapa o arrastrar el pin: la calle y el número se actualizan solos.</small></div></div>
           <div class="ub-buscar">
             <div class="form-group ub-dep"><label for="propDepartamento">Departamento <span class="fx-req">*</span></label><select id="propDepartamento" required onchange="updateCiudades(); onDeptoCambia()"><option value="">Seleccionar...</option></select></div>
             <div class="form-group ub-calle"><label for="propDireccion">Calle <span class="pts"><span class="pt po-ic">InfoCasas</span></span></label><input type="text" id="propDireccion" placeholder="Ej: Av. 18 de Julio" autocomplete="off"></div>
@@ -782,7 +784,7 @@
 
         <div class="pf-sec" id="sec6">
           <div class="pf-sec-head"><span class="n">6</span><div><h3>Título y descripción</h3><small>Un título de 60 caracteres o más, con lo que la gente busca: tipo, barrio, dormitorios y extras. Sin descripción, InfoCasas y Casas y Más no la publican.</small></div></div>
-          <div class="form-group"><label for="propTitle">Título <span class="fx-req">*</span></label><input type="text" id="propTitle" required maxlength="200" placeholder="Ej: Casa 3 dormitorios en Pocitos con jardín, parrillero y garaje doble" oninput="actualizarContadorTitulo()"></div>
+          <div class="form-group"><label for="propTitle">Título <span class="fx-req">*</span></label><input type="text" id="propTitle" required maxlength="200" placeholder="Ej: Venta de casa de 3 dormitorios en Pocitos | Excelente ubicación" oninput="actualizarContadorTitulo()"></div>
           <div class="titulo-counter"><span id="tituloCount">0</span>/200</div>
           <div class="tit-sug" id="titSug" hidden></div>
           <div class="form-group"><label for="propDescription">Descripción <span class="pts"><span class="pt po-ic">InfoCasas</span><span class="pt po-cym">Casas y Más</span></span></label><textarea id="propDescription" rows="6" placeholder="Contá cómo es la propiedad: ambientes, luz, estado, lo que hay cerca…"></textarea></div>
@@ -1005,31 +1007,37 @@
     }
 
     // ---- Ayudas que salen de lo cargado ----
-    // Un título armado con lo que ya se cargó: tipo, operación, dormitorios,
-    // barrio y lo que más se busca de la ficha. Se propone; nunca se escribe solo.
-    const NOMBRE_TIPO = { casa: 'Casa', apartamento: 'Apartamento', terreno: 'Terreno', local: 'Local comercial', oficina: 'Oficina', galpon: 'Galpón', campo: 'Campo',
-      chacra: 'Chacra', cochera: 'Cochera', llave: 'Llave de negocio', habitacion: 'Habitación', otro: 'Inmueble' };
+    // Un título armado con lo que ya se cargó, que siempre empieza con la
+    // operación: "Venta de apartamento de 2 dormitorios en Pocitos". Se
+    // propone; nunca se escribe solo.
+    const NOMBRE_TIPO = { casa: 'casa', apartamento: 'apartamento', terreno: 'terreno', local: 'local comercial', oficina: 'oficina', galpon: 'galpón', campo: 'campo',
+      chacra: 'chacra', cochera: 'cochera', llave: 'llave de negocio', habitacion: 'habitación', otro: 'inmueble' };
     function tituloSugerido() {
-      const tipo = _v('propRealEstateType'), oper = _v('propType') === 'rent' ? 'en alquiler' : 'en venta';
+      const tipo = _v('propRealEstateType'), alq = _v('propType') === 'rent';
       const lugar = _v('propCiudad') || _v('propDepartamento');
+      if (!lugar) return '';
+      const viv = tipo === 'casa' || tipo === 'apartamento';
       const d = parseInt(_v('propBedrooms'), 10), b = parseInt(_v('propBathrooms'), 10);
       const m2 = parseFloat(_v('propBuiltArea')) > 0 ? parseFloat(_v('propBuiltArea')) : parseFloat(_v('propTotalArea'));
       const marcado = id => { const e = _fc(id); return !!(e && e.checked); };
-      let t = NOMBRE_TIPO[tipo] || 'Propiedad';
-      if ((tipo === 'casa' || tipo === 'apartamento') && d === 0) t = 'Monoambiente';
-      t += ' ' + oper;
-      if ((tipo === 'casa' || tipo === 'apartamento') && d > 0) t += ` de ${d} dormitorio${d > 1 ? 's' : ''}`;
-      else if (m2 > 0) t += ` de ${Math.round(m2).toLocaleString('es-UY')} m²`;
-      if (lugar) t += ` en ${lugar}`;
+      let t = (alq ? 'Alquiler de ' : 'Venta de ') + (viv && d === 0 ? 'monoambiente' : (NOMBRE_TIPO[tipo] || 'propiedad'));
+      if (viv && d > 0) t += ` de ${d} dormitorio${d > 1 ? 's' : ''}`;
+      else if (!viv && m2 > 0) t += ` de ${Math.round(m2).toLocaleString('es-UY')} m²`;
+      t += ` en ${lugar}`;
       const extras = [];
-      if ((tipo === 'casa' || tipo === 'apartamento') && b > 1) extras.push(`${b} baños`);
+      if (viv && b > 1) extras.push(`${b} baños`);
       const coch = parseInt((_fc('PARKING_LOTS') || {}).value, 10);
       if (tipo !== 'cochera') { if (coch > 1) extras.push('garaje para ' + coch); else if (coch === 1) extras.push('garaje'); }
       [['HAS_SWIMMING_POOL', 'piscina'], ['HAS_GRILL', 'parrillero'], ['HAS_GARDEN', 'jardín'], ['HAS_TERRACE', 'terraza'], ['HAS_BALCONY', 'balcón'], ['HAS_PATIO', 'patio'], ['FURNISHED', 'amoblado']]
         .forEach(([id, txt]) => { if (marcado(id) && extras.length < 3) extras.push(txt); });
       if (extras.length) t += ' con ' + unirY(extras);
       if (marcado('IN_GATED_COMMUNITY')) t += ', en barrio cerrado';
-      return lugar ? t : '';
+      // Corto para los 60 caracteres: primero se suma el departamento
+      // ("en Unión, Montevideo") y, si sigue corto, "| Excelente ubicación".
+      const dep = _v('propDepartamento');
+      if (t.length < 60 && _v('propCiudad') && dep && dep !== lugar) t = t.replace(` en ${lugar}`, ` en ${lugar}, ${dep}`);
+      if (t.length < 60) t += ' | Excelente ubicación';
+      return t;
     }
     function pintarTituloSugerido() {
       const el = document.getElementById('titSug');
@@ -1173,7 +1181,7 @@
       if (mapa) { setTimeout(() => mapa.invalidateSize(), 150); return }
       mapa = L.map('propMapa', { scrollWheelZoom: false }).setView([-34.8650, -56.1700], 12);
       L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap · Barrios: Intendencia de Montevideo' }).addTo(mapa);
-      mapa.on('click', e => setPin(e.latlng.lat, e.latlng.lng, true));
+      mapa.on('click', e => setPin(e.latlng.lat, e.latlng.lng, true, true));
       // La rueda del mouse no hace zoom hasta tocar el mapa: así la página se
       // scrollea por encima sin que el mapa se trague el gesto.
       mapa.on('focus click', () => mapa.scrollWheelZoom.enable());
@@ -1267,18 +1275,21 @@
       return '';
     }
 
-    function setPin(lat, lng, conReverse) {
+    // `manual`: el agente tocó el mapa o arrastró el pin. Ahí la dirección se
+    // actualiza sola según el pin (calle y número), con opción de deshacer.
+    // Al buscar una dirección escrita, en cambio, lo escrito manda.
+    function setPin(lat, lng, conReverse, manual) {
       ubicacionState.lat = Math.round(lat * 1e6) / 1e6;
       ubicacionState.lng = Math.round(lng * 1e6) / 1e6;
       if (!mapaPin) {
         mapaPin = L.marker([lat, lng], { draggable: true, keyboard: true, title: 'Arrastrá el pin para ajustarlo' }).addTo(mapa);
-        mapaPin.on('dragend', () => { const p = mapaPin.getLatLng(); setPin(p.lat, p.lng, true) });
+        mapaPin.on('dragend', () => { const p = mapaPin.getLatLng(); setPin(p.lat, p.lng, true, true) });
       } else mapaPin.setLatLng([lat, lng]);
       if (mapa.getZoom() < 15) mapa.setView([lat, lng], 16); else mapa.panTo([lat, lng]);
       actualizarEstadoUbicacion();
-      if (conReverse) _pistaOSM = [];
+      if (conReverse) { _pistaOSM = []; ubicacionState.dirAntes = null; ubicacionState.sugerida = null; }
       ubicarBarrio(lat, lng, !!conReverse);
-      if (conReverse) { marcarSucio(); reverseGeocode(lat, lng); }
+      if (conReverse) { marcarSucio(); reverseGeocode(lat, lng, !!manual); }
     }
     function _esElPin(lat, lng) { return ubicacionState.lat === Math.round(lat * 1e6) / 1e6 && ubicacionState.lng === Math.round(lng * 1e6) / 1e6; }
     // En qué barrio de Montevideo cae el pin. `auto`: lo movió el agente (buscó,
@@ -1385,7 +1396,7 @@
 
     function quitarPin() {
       if (mapaPin) { mapa.removeLayer(mapaPin); mapaPin = null }
-      ubicacionState.lat = null; ubicacionState.lng = null; ubicacionState.sugerida = null;
+      ubicacionState.lat = null; ubicacionState.lng = null; ubicacionState.sugerida = null; ubicacionState.dirAntes = null;
       _zona = null;
       if (_v('propDepartamento') !== 'Montevideo') ubicacionState.barrio = '';
       marcarSucio();
@@ -1396,7 +1407,14 @@
       const el = document.getElementById('ubicacionEstado');
       if (!el) return;
       if (ubicacionState.lat != null) {
+        const da = ubicacionState.dirAntes;
+        const sinNum = !String(_v('propNumeroPuerta') || '').trim();
         el.innerHTML = `<span class="ok"><i class="fas fa-location-dot"></i> Pin fijado</span> · Si no quedó justo en la puerta, arrastralo · <a onclick="quitarPin()">quitar pin</a>` +
+          (da
+            ? `<div class="ubic-sug"><i class="fas fa-wand-magic-sparkles"></i> Dirección puesta según el pin` +
+                (da.calle || da.numero ? ` · antes decía <b>${esc([da.calle, da.numero].filter(Boolean).join(' '))}</b> · <a onclick="deshacerDireccionPin()">deshacer</a>` : '') +
+                (sinNum ? `<br>El mapa no sabe el número de puerta acá: escribilo arriba.` : '') + `</div>`
+            : '') +
           (ubicacionState.sugerida
             ? `<div class="ubic-sug"><i class="fas fa-map-pin"></i> El pin cae en <b>${esc(
                 [ubicacionState.sugerida.calle, ubicacionState.sugerida.numero].filter(Boolean).join(' ')
@@ -1418,6 +1436,22 @@
       actualizarEstadoUbicacion();
       showToast('Ubicación', 'Dirección actualizada según el pin.', 'fa-location-dot');
     }
+
+    // Vuelve a la calle y número que había antes de mover el pin.
+    function deshacerDireccionPin() {
+      const da = ubicacionState.dirAntes;
+      if (!da) return;
+      const ce = document.getElementById('propDireccion'), ne = document.getElementById('propNumeroPuerta');
+      ce.value = da.calle || ''; ce.dispatchEvent(new Event('input', { bubbles: true }));
+      ne.value = da.numero || ''; ne.dispatchEvent(new Event('input', { bubbles: true }));
+      ubicacionState.dirAntes = null;
+      marcarSucio(); actualizarEstadoUbicacion();
+    }
+    // Si el agente escribe la dirección a mano, el aviso de "puesta según el pin" se va.
+    document.addEventListener('input', e => {
+      if (!e.isTrusted || !ubicacionState.dirAntes) return;
+      if (e.target && (e.target.id === 'propDireccion' || e.target.id === 'propNumeroPuerta')) { ubicacionState.dirAntes = null; actualizarEstadoUbicacion(); }
+    });
 
     let _buscando = false;
     async function buscarEnMapa() {
@@ -1448,7 +1482,7 @@
       } catch (e) { showToast('Mapa', 'No se pudo buscar la dirección. Probá de nuevo o tocá el mapa para poner el pin.', 'fa-triangle-exclamation') }
       finally { _buscando = false; if (btn) { btn.disabled = false; btn.innerHTML = antes; } }
     }
-    async function reverseGeocode(lat, lng) {
+    async function reverseGeocode(lat, lng, manual) {
       try {
         const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=es&addressdetails=1&lat=${lat}&lon=${lng}`);
         const j = await r.json();
@@ -1460,6 +1494,20 @@
         // suele ser mejor que la del mapa (el número sobre todo). Si difieren, se
         // ofrece el cambio y decide la persona.
         const ce = document.getElementById('propDireccion'), ne = document.getElementById('propNumeroPuerta');
+        if (manual && a.road) {
+          // Pin movido a mano: la dirección pasa a ser la del pin. Si cambió la
+          // calle y el mapa no sabe el número, el número viejo ya no sirve.
+          const antes = { calle: ce.value.trim(), numero: ne.value.trim() };
+          const otraCalle = normCalle(a.road) !== normCalle(antes.calle);
+          const calle = otraCalle ? a.road : antes.calle;
+          const numero = a.house_number ? String(a.house_number).trim() : (otraCalle ? '' : antes.numero);
+          if (calle !== antes.calle || numero !== antes.numero) {
+            ce.value = calle; ce.dispatchEvent(new Event('input', { bubbles: true }));
+            ne.value = numero; ne.dispatchEvent(new Event('input', { bubbles: true }));
+            ce.classList.remove('pf-invalido');
+            ubicacionState.dirAntes = antes;
+          }
+        }
         if (a.road && !ce.value.trim()) ce.value = a.road;
         if (a.house_number && !ne.value.trim()) ne.value = a.house_number;
         // Distinta de verdad: "Jose" y "José" o "Av." y "Avenida" son la misma calle.
