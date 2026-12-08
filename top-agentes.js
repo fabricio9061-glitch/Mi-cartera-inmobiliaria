@@ -7,7 +7,8 @@
      · los tres primeros
      · en qué puesto está el agente que mira
    y "Ver el top completo" abre la lista entera, por mes o por año.
-   El CEO no participa (Anibal, dic 2026): ni rank 'ceo' ni el correo ADMIN_EMAIL.
+   No entran los agentes que ya no están en la empresa (sin acceso o eliminados).
+   El CEO también participa: Anibal primero lo sacó y después pidió que sus cierres cuenten (dic 2026).
    Cuenta los cierres CONFIRMADOS, igual que Rentabilidad: el actual de cada
    propiedad (cierreConfirmado) y los que pasaron al historial
    (cierresAnteriores). Cada cierre es del agente que cerró (cierre.agenteUid;
@@ -21,7 +22,7 @@
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
     'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var db = firebase.firestore();
-  var uid = null, cierres = null, cargando = null, periodo = 'mes', sinTop = {};
+  var uid = null, cierres = null, cargando = null, periodo = 'mes', activos = null;
 
   function esc(s) {
     if (typeof mvEsc === 'function') return mvEsc(s);
@@ -62,11 +63,13 @@
     cargando = Promise.all([
       db.collection('properties').where('cierreConfirmado', '==', true).get(),
       db.collection('properties').where('tieneCierresAnteriores', '==', true).get().catch(function () { return null; }),
-      db.collection('users').where('rank', '==', 'ceo').get().catch(function () { return null; }),
+      // Solo los que siguen en la empresa (Anibal, dic 2026): a quien se le quitó el
+      // acceso queda 'rejected' y al eliminado no le queda perfil.
+      db.collection('users').where('status', '==', 'approved').get().catch(function () { return null; }),
       window.ADMIN_EMAIL ? db.collection('users').where('email', '==', window.ADMIN_EMAIL).get().catch(function () { return null; }) : null
     ]).then(function (r) {
-      sinTop = {};
-      [r[2], r[3]].forEach(function (snap) { if (snap) snap.forEach(function (d) { sinTop[d.id] = 1; }); });
+      activos = r[2] ? {} : null;   // si no se pudo leer, no se filtra
+      [r[2], r[3]].forEach(function (snap) { if (snap && activos) snap.forEach(function (d) { activos[d.id] = 1; }); });
       var props = {};
       [r[0], r[1]].forEach(function (snap) {
         if (snap) snap.forEach(function (d) { var p = d.data() || {}; if (p.asociado !== true) props[d.id] = p; });
@@ -87,13 +90,6 @@
     return cargando;
   }
 
-  // ¿Queda fuera del top? El CEO no compite con su equipo.
-  function excluido(u) {
-    if (sinTop[u]) return true;
-    var p = perfilDe(u);
-    return !!(p && (String(p.rank || '').toLowerCase() === 'ceo' ||
-      (window.ADMIN_EMAIL && String(p.email || '').toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase())));
-  }
   // Ranking general del período (ventas + alquileres): [{uid, nombre, n, v, a, pos}],
   // de más a menos cierres. En empate va primero quien tiene más ventas y, si
   // siguen iguales, quien llegó antes a esa cantidad (su último cierre es más
@@ -103,7 +99,7 @@
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
       if (per === 'mes' ? c.mes !== hoy : c.mes.slice(0, 4) !== anio) return;
-      if (excluido(c.uid)) return;
+      if (activos && !activos[c.uid]) return;   // ya no está en la empresa
       var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0, ult: '' });
       x.n++;
       if (c.dia > x.ult) x.ult = c.dia;
@@ -160,8 +156,7 @@
     if (!el) return;
     if (!uid || !cierres) { el.hidden = true; el.innerHTML = ''; return; }
     var l = ranking('anio');
-    // El CEO no tiene puesto: ve solo los tres primeros.
-    var mia = excluido(uid) ? '' : tarjetaMia(l);
+    var mia = tarjetaMia(l);
     el.innerHTML = '<div class="tp-titulo"><i class="fas fa-trophy"></i> Top del año ' + mesHoy().slice(0, 4) + '</div>' +
       '<div class="tp-fila' + (mia ? '' : ' tp-sin-mia') + '">' + tarjetaPuesto(l, 0) + tarjetaPuesto(l, 1) + tarjetaPuesto(l, 2) + mia + '</div>' +
       '<button type="button" class="tp-mas" data-tp="1">Ver el top completo <i class="fas fa-arrow-right"></i></button>';
