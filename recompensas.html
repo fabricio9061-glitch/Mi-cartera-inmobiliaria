@@ -811,7 +811,6 @@
         const cat = CATS[r.categoria] ? r.categoria : 'electronica';
         const e = estadoRecompensa(r, s);
         const dis = e.stockOut || e.noPlata || e.limiteAlcanzado;
-        const largo = r.descripcion && r.descripcion.length>110;
         const pct = e.costo > 0 ? Math.min(100, Math.max(0, s) / e.costo * 100) : 0;
         const meta = [];
         if(r.stock!=null) meta.push(e.stockOut ? 'Sin stock' : 'Quedan '+nf(r.stock));
@@ -824,8 +823,8 @@
           + '<div class="rc-body">'
           +   '<span class="rc-catl"><i class="fas '+CATS[cat].icon+'"></i> '+CATS[cat].label+'</span>'
           +   '<h3>'+esc(r.nombre||'Recompensa')+(visible(r)?'':'<span class="tag-off">Oculta para los agentes</span>')+'</h3>'
-          +   (r.descripcion ? '<div class="rc-desc clamp" id="rdesc-'+esc(r.id)+'">'+esc(r.descripcion)+'</div>' : '')
-          +   (largo ? '<button type="button" class="leer" onclick="toggleDesc(\''+esc(r.id)+'\',this)">Leer más</button>' : '')
+          // La descripción va completa: es corta y tiene las condiciones del premio.
+          +   (r.descripcion ? '<div class="rc-desc" id="rdesc-'+esc(r.id)+'">'+esc(r.descripcion)+'</div>' : '')
           +   '<div class="rc-pie">'
           +     '<div class="rc-fila"><div class="costo"><i class="fas fa-coins"></i><b>'+nf(e.costo)+'</b><span>puntos</span></div>'
           +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="canjear(\''+esc(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
