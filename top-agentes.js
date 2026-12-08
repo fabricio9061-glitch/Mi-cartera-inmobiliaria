@@ -7,6 +7,7 @@
      · los tres primeros
      · en qué puesto está el agente que mira
    y "Ver el top completo" abre la lista entera, por mes o por año.
+   No entran los agentes que ya no están en la empresa (sin acceso o eliminados).
    El CEO también participa: Anibal primero lo sacó y después pidió que sus cierres cuenten (dic 2026).
    Cuenta los cierres CONFIRMADOS, igual que Rentabilidad: el actual de cada
    propiedad (cierreConfirmado) y los que pasaron al historial
@@ -21,7 +22,7 @@
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
     'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var db = firebase.firestore();
-  var uid = null, cierres = null, cargando = null, periodo = 'mes';
+  var uid = null, cierres = null, cargando = null, periodo = 'mes', activos = null;
 
   function esc(s) {
     if (typeof mvEsc === 'function') return mvEsc(s);
@@ -61,8 +62,14 @@
     if (cargando) return cargando;
     cargando = Promise.all([
       db.collection('properties').where('cierreConfirmado', '==', true).get(),
-      db.collection('properties').where('tieneCierresAnteriores', '==', true).get().catch(function () { return null; })
+      db.collection('properties').where('tieneCierresAnteriores', '==', true).get().catch(function () { return null; }),
+      // Solo los que siguen en la empresa (Anibal, dic 2026): a quien se le quitó el
+      // acceso queda 'rejected' y al eliminado no le queda perfil.
+      db.collection('users').where('status', '==', 'approved').get().catch(function () { return null; }),
+      window.ADMIN_EMAIL ? db.collection('users').where('email', '==', window.ADMIN_EMAIL).get().catch(function () { return null; }) : null
     ]).then(function (r) {
+      activos = r[2] ? {} : null;   // si no se pudo leer, no se filtra
+      [r[2], r[3]].forEach(function (snap) { if (snap && activos) snap.forEach(function (d) { activos[d.id] = 1; }); });
       var props = {};
       [r[0], r[1]].forEach(function (snap) {
         if (snap) snap.forEach(function (d) { var p = d.data() || {}; if (p.asociado !== true) props[d.id] = p; });
@@ -92,6 +99,7 @@
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
       if (per === 'mes' ? c.mes !== hoy : c.mes.slice(0, 4) !== anio) return;
+      if (activos && !activos[c.uid]) return;   // ya no está en la empresa
       var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0, ult: '' });
       x.n++;
       if (c.dia > x.ult) x.ult = c.dia;
