@@ -171,7 +171,7 @@
     }
     return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1">' + avatar(x.uid, x.nombre) + '<span class="tp-tx">' +
       '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
-      '</span><span class="tp-ct"><b class="tp-plata">' + plata(x.usd) + '</b> · ' + esc(detalle(x)) + '</span></span></button>';
+      '</span><span class="tp-ct"><b class="tp-plata">' + plata(x.usd) + '</b><span class="tp-det"> · ' + esc(detalle(x)) + '</span></span></span></button>';
   }
   function tarjetaMia(l) {
     var mi = l.filter(function (x) { return x.uid === uid; })[0];
