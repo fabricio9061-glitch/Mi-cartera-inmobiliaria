@@ -843,5 +843,43 @@ service cloud.firestore {
       allow read: if isInterno();
       allow write: if esDireccion();
     }
+
+    // ============ BOOSTS DE INFOCASAS (Destacado Black, Gold, Asciende, Etiquetas) ============
+    // boostsIC/{uid}: el paquete que la Dirección le da a un agente (asociado o
+    // del equipo): cupos = cuántos tiene de cada tipo, usados = cuántos ya se
+    // aprobaron. Lo escribe solo la Dirección; el agente lo lee para ver lo que
+    // le queda.
+    function tiposBoostIC() { return ['black', 'gold', 'asciende', 'etiqueta']; }
+    match /boostsIC/{uid} {
+      allow read: if esDireccion() || (request.auth != null && request.auth.uid == uid);
+      allow write: if esDireccion();
+    }
+    // pedidosBoostIC: el agente pide aplicar un boost a UNA propiedad suya y la
+    // Dirección lo aprueba (y suma un usado) o lo rechaza. El boost se pone a
+    // mano en InfoCasas. El agente solo puede cancelar su pedido pendiente.
+    match /pedidosBoostIC/{id} {
+      allow read: if esDireccion()
+                  || (request.auth != null && resource.data.agenteUid == request.auth.uid);
+      allow create: if isApproved()
+                    && request.resource.data.keys().hasOnly(['agenteUid', 'agenteNombre', 'propertyId', 'propertyTitle', 'tipo', 'nota', 'estado', 'creadoAt'])
+                    && request.resource.data.agenteUid == request.auth.uid
+                    && request.resource.data.estado == 'pendiente'
+                    && request.resource.data.tipo in tiposBoostIC()
+                    && request.resource.data.propertyId is string
+                    && request.resource.data.get('agenteNombre', '') is string && request.resource.data.get('agenteNombre', '').size() <= 80
+                    && request.resource.data.get('propertyTitle', '') is string && request.resource.data.get('propertyTitle', '').size() <= 160
+                    && request.resource.data.get('nota', '') is string && request.resource.data.get('nota', '').size() <= 200
+                    && get(/databases/$(database)/documents/properties/$(request.resource.data.propertyId)).data.ownerId == request.auth.uid
+                    && exists(/databases/$(database)/documents/boostsIC/$(request.auth.uid))
+                    && get(/databases/$(database)/documents/boostsIC/$(request.auth.uid)).data.get('cupos', {}).get(request.resource.data.tipo, 0)
+                       > get(/databases/$(database)/documents/boostsIC/$(request.auth.uid)).data.get('usados', {}).get(request.resource.data.tipo, 0);
+      allow update: if esDireccion()
+                    || (request.auth != null
+                        && resource.data.agenteUid == request.auth.uid
+                        && resource.data.estado == 'pendiente'
+                        && request.resource.data.estado == 'cancelado'
+                        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'resueltoAt']));
+      allow delete: if esDireccion();
+    }
   }
 }
