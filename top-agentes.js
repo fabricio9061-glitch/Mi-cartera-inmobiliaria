@@ -120,8 +120,8 @@
   // El puesto lo da lo que le quedó en el bolsillo (en dólares, los pesos al
   // dólar de Recompensas), no la cantidad de cierres (Anibal, dic 2026). En
   // empate: más cierres, quien llegó antes (último cierre más viejo), nombre.
-  // Cada uno tiene su puesto: no hay puestos compartidos. Los montos no se
-  // muestran: solo ordenan.
+  // Cada uno tiene su puesto: no hay puestos compartidos. Se muestran en la
+  // portada y en el top completo (Anibal lo pidió).
   function ranking(per) {
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
@@ -155,6 +155,8 @@
   // ---------- Portada ----------
   function caja() { return document.getElementById('mvTop'); }
 
+  // Lo que le quedó, en dólares redondeados (los pesos ya vienen pasados).
+  function plata(usd) { return 'US$ ' + Math.round(usd || 0).toLocaleString('es-UY'); }
   function cuantos(n) { return n + (n === 1 ? ' cierre' : ' cierres'); }
   function detalle(x) {
     return [x.v ? plural(x.v, 'venta') : '', x.a ? plural(x.a, 'alquiler') : ''].filter(Boolean).join(' y ');
@@ -169,13 +171,13 @@
     }
     return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1">' + avatar(x.uid, x.nombre) + '<span class="tp-tx">' +
       '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
-      '</span><span class="tp-ct">' + cuantos(x.n) + ' · ' + esc(detalle(x)) + '</span></span></button>';
+      '</span><span class="tp-ct"><b class="tp-plata">' + plata(x.usd) + '</b> · ' + esc(detalle(x)) + '</span></span></button>';
   }
   function tarjetaMia(l) {
     var mi = l.filter(function (x) { return x.uid === uid; })[0];
     var yo = perfilDe(uid), nombre = (yo && yo.name) || '';
     var nm = mi ? mi.pos + '.º de ' + l.length : 'Sin cierres este año';
-    var ct = mi ? cuantos(mi.n) + ' · ' + detalle(mi) : 'Con uno ya entrás al top';
+    var ct = mi ? plata(mi.usd) + ' · ' + detalle(mi) : 'Con uno ya entrás al top';
     return '<button type="button" class="tp-card tp-mia" data-tp="1">' + avatar(uid, nombre) + '<span class="tp-tx">' +
       '<span class="tp-k">Tu puesto</span><span class="tp-nm">' + esc(nm) + '</span><span class="tp-ct">' + esc(ct) + '</span></span></button>';
   }
@@ -226,11 +228,11 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '. El puesto lo da lo que le quedó a cada uno.';
+    m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '. El puesto lo da lo que le quedó a cada uno (en dólares).';
     var l = ranking(periodo);
     m.querySelector('.tp-lista').innerHTML = l.length ? l.map(function (x) {
       return '<div class="tp-row' + (x.uid === uid ? ' tp-yo' : '') + '"><span class="tp-pos">' + (x.pos <= 3 ? MED[x.pos - 1] : x.pos) + '</span>' +
-        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span></div>';
+        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span><span class="tp-rc">' + plata(x.usd) + '</span></div>';
     }).join('') : '<p class="tp-nada">Todavía no hay cierres confirmados ' + (periodo === 'mes' ? 'este mes' : 'este año') + '.</p>';
   }
   var foco = null;
