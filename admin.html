@@ -895,6 +895,11 @@
         titulo: pend.size+' agente'+(pend.size===1?'':'s')+' esperando aprobación',
         sub: pend.docs.map(d=>d.data().email||d.data().name).slice(0,3).join(' · '),
         ir:()=>ver('equipo') });
+      var pedB = await pedidosBoostPendientes().catch(function(e){ console.warn('pedidos boost:', e); return []; });
+      if (pedB.length) items.push({ u:1, ico:'fa-rocket', accion:'Revisar',
+        titulo: pedB.length+' pedido'+(pedB.length===1?'':'s')+' de boost de InfoCasas',
+        sub: pedB.slice(0,3).map(p => (p.agenteNombre||'Agente')+': '+boostTipo(p.tipo).t).join(' · '),
+        ir: () => panelPedidosBoost() });
       if (testi.size) items.push({ u:2, ico:'fa-comment-dots', accion:'Revisar',
         titulo: testi.size+' testimonio'+(testi.size===1?'':'s')+' sin publicar',
         sub:'Llegaron desde el sitio público', ir:()=>ver('sitio') });
@@ -946,7 +951,8 @@
         db.collection('clients').get(),
         db.collection('adminData').doc('comisiones').get().catch(()=>null),
         // Solo las de hoy en adelante: son las que alguien tiene que atender.
-        db.collection('visits').where('date', '>=', hoyUY).get().catch(()=>null)
+        db.collection('visits').where('date', '>=', hoyUY).get().catch(()=>null),
+        cargarBoosts()
       ]);
       // Propiedades por agente: el número que se ve es el de las que siguen en
       // juego (disponibles, reservadas y en tasación). Antes contaba todas, y un
@@ -1087,6 +1093,7 @@
       acc.push({ico:'fa-percent', txt:'Comisión', fn:function(){ comision(id); }});
       acc.push({ico:'fa-wallet', txt:'Dinero y puntos', fn:function(){ finanzas(id); }});
     }
+    if ((soyCEO || puedo) && u.status === 'approved') acc.push({ico:'fa-rocket', txt:'Boosts de InfoCasas', fn:function(){ panelBoosts(id); }});
     if (puedo && !asoc && u.status === 'approved') acc.push({ico:'fa-clipboard-list', txt:'Ficha de reunión', fn:function(){ abrirFicha(id); }});
     if (puedo && !esAdminFila) acc.push({ico:'fa-right-left', txt:'Transferir cartera', fn:function(){ traspasar(id); }});
     acc.push({ico:'fa-eye', txt:'Ver perfil público', fn:function(){ window.open('index.html#perfil/'+encodeURIComponent(id),'_blank'); }});
@@ -1191,6 +1198,7 @@
       '<div class="mets">' +
         '<div class="met" title="'+escA(detalleProps(det))+'"><b'+(nProps?'':' class="nada"')+'>'+nProps+' / '+max+'</b><span>Publicadas</span></div>' +
         '<div class="met"><b'+(nClis?'':' class="nada"')+'>'+(nClis||'—')+'</b><span>Clientes</span></div>' +
+        metBoosts(u.id) +
         '<div class="met" title="'+escA(vencido ? 'La cuota está vencida: no puede subir ni editar propiedades' : hasta ? 'Cuota paga' : 'Cargá la fecha en Cuota y rango')+'">'+cuota+'<span>'+(vencido?'Venció':'Pagado hasta')+'</span></div>' +
       '</div>' +
       '<button class="kb" onclick="menuAgente(event,\''+escA(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>' +
@@ -2321,11 +2329,12 @@
   // Contador de la bandeja en la pestaña, sin abrirla.
   async function contadores(){
     try{
-      var [n, p] = await Promise.all([
+      var [n, p, pb] = await Promise.all([
         db.collection('notifications').where('ownerId','==',yo.uid).where('read','==',false).get(),
-        db.collection('users').where('status','==','pending').get()
+        db.collection('users').where('status','==','pending').get(),
+        db.collection('pedidosBoostIC').where('estado','==','pendiente').get().catch(()=>null)
       ]);
-      var total = n.size + (p.size?1:0);
+      var total = n.size + (p.size?1:0) + (pb && pb.size?1:0);
       var b = document.getElementById('cBandeja');
       b.textContent = total || ''; b.style.display = total ? '' : 'none';
       var e = document.getElementById('cEquipo');
@@ -3953,6 +3962,215 @@
     return pdf;
   }
 </script>
+<script>
+  // ==========================================================================
+  // BOOSTS DE INFOCASAS
+  // --------------------------------------------------------------------------
+  // La Dirección le da a un agente (en general un asociado) un paquete de
+  // boosts de InfoCasas: Destacado Black, Destacado Gold, Asciende tu anuncio y
+  // Etiquetas. Vive en boostsIC/{uid} (cupos y usados). El agente pide aplicar
+  // uno a una propiedad suya (pedidosBoostIC) y acá se aprueba o rechaza. Al
+  // aprobar se suma un usado; el boost se pone a mano en InfoCasas.
+  // Lo hacen cumplir las reglas (firestore.rules, boostsIC y pedidosBoostIC).
+  // ==========================================================================
+  var BOOST_TIPOS = [
+    { k: 'black',    t: 'Destacado Black',     i: 'fa-crown' },
+    { k: 'gold',     t: 'Destacado Gold',      i: 'fa-star' },
+    { k: 'asciende', t: 'Asciende tu anuncio', i: 'fa-arrow-up' },
+    { k: 'etiqueta', t: 'Etiqueta',            i: 'fa-tag' }
+  ];
+  // El paquete acordado con los asociados: un botón lo carga de una.
+  var BOOST_PAQUETE = { black: 3, gold: 7, asciende: 10, etiqueta: 5 };
+  function boostTipo(k){ for (var i = 0; i < BOOST_TIPOS.length; i++) if (BOOST_TIPOS[i].k === k) return BOOST_TIPOS[i]; return { k: k, t: k, i: 'fa-bolt' }; }
+
+  var _boosts = {};
+  async function cargarBoosts(){
+    try{
+      var s = await db.collection('boostsIC').get();
+      _boosts = {};
+      s.forEach(function(d){ _boosts[d.id] = d.data() || {}; });
+    }catch(e){ console.warn('boostsIC:', e); }
+    return _boosts;
+  }
+  function boostAsig(b, k){ return Math.max(0, Number(((b && b.cupos) || {})[k]) || 0); }
+  function boostUsados(b, k){ return Math.max(0, Number(((b && b.usados) || {})[k]) || 0); }
+  function boostLibres(b, k){ return Math.max(0, boostAsig(b, k) - boostUsados(b, k)); }
+  function boostTotales(b){
+    var a = 0, l = 0;
+    BOOST_TIPOS.forEach(function(x){ a += boostAsig(b, x.k); l += boostLibres(b, x.k); });
+    return { asig: a, libres: l };
+  }
+  // La columna "Boosts IC" de la fila de un asociado.
+  function metBoosts(uid){
+    var b = _boosts[uid], t = boostTotales(b);
+    if (!t.asig) return '<div class="met" title="Sin boosts de InfoCasas. Asignalos desde el menú ⋮ > Boosts de InfoCasas"><b class="nada">—</b><span>Boosts IC</span></div>';
+    var det = BOOST_TIPOS.map(function(x){ return x.t + ': ' + boostLibres(b, x.k) + ' de ' + boostAsig(b, x.k); }).join(' · ');
+    return '<div class="met" title="'+escA('Le quedan ' + det)+'"><b'+(t.libres ? ' class="ok"' : ' class="nada"')+'>'+t.libres+' / '+t.asig+'</b><span>Boosts IC</span></div>';
+  }
+
+  // Panel del agente: cuántos tiene de cada uno y sus pedidos.
+  async function panelBoosts(id){
+    var u = agente(id); if (!u || !(soyCEO || puedoAdministrar(u))) return;
+    await cargarBoosts();
+    var b = _boosts[id] || {};
+    var pedidos = [];
+    try{
+      var s = await db.collection('pedidosBoostIC').where('agenteUid', '==', id).get();
+      pedidos = s.docs.map(function(d){ return Object.assign({ _id: d.id }, d.data()); })
+        .sort(function(a, c){ return String(c.creadoAt||'').localeCompare(String(a.creadoAt||'')); });
+    }catch(e){ console.warn('pedidosBoostIC:', e); }
+    var filas = BOOST_TIPOS.map(function(x){
+      var us = boostUsados(b, x.k);
+      return '<div class="bo-fila"><i class="fas '+x.i+' bo-ic bo-'+x.k+'"></i><span class="bo-nom">'+esc(x.t)+
+        '<small>'+(us ? us+' usado'+(us===1?'':'s') : 'Ninguno usado')+'</small></span>' +
+        '<input type="number" min="0" max="999" step="1" id="boC_'+x.k+'" value="'+boostAsig(b, x.k)+'" aria-label="'+escA(x.t)+'"></div>';
+    }).join('');
+    var hist = pedidos.slice(0, 12).map(filaPedidoBoost).join('');
+    abrirPanel('Boosts de InfoCasas · ' + (u.name || 'agente'),
+      '<p class="cp-nota" style="margin-top:0">Cuántos boosts le das en total. El agente los pide desde su menú o desde su propiedad y vos los aprobás: al aprobar se descuenta uno. El boost lo aplicás vos en InfoCasas.</p>' +
+      '<button type="button" class="bd-btn" style="width:100%;justify-content:center;margin-bottom:14px" onclick="boostCargarPaquete()"><i class="fas fa-box-open"></i> Cargar el paquete: 3 Black, 7 Gold, 10 Asciende, 5 Etiquetas</button>' +
+      '<div class="bo-lista">' + filas + '</div>' +
+      '<label class="cp cpk" style="margin-top:14px"><input type="checkbox" id="boReset"><span>Empezar de nuevo (los usados vuelven a cero)</span></label>' +
+      '<p class="cp-nota">Usalo cuando le renueves el paquete, por ejemplo cada mes.</p>' +
+      (hist ? '<div class="bo-sub">Sus pedidos</div><div class="bo-peds">' + hist + '</div>' : ''),
+      function(){ return guardarBoosts(id); });
+  }
+  function boostCargarPaquete(){
+    BOOST_TIPOS.forEach(function(x){ var i = document.getElementById('boC_'+x.k); if (i) i.value = BOOST_PAQUETE[x.k]; });
+    toast('Paquete cargado: falta Guardar');
+  }
+  window.boostCargarPaquete = boostCargarPaquete;
+  async function guardarBoosts(id){
+    var cupos = {};
+    BOOST_TIPOS.forEach(function(x){
+      var v = parseInt((document.getElementById('boC_'+x.k) || {}).value, 10);
+      cupos[x.k] = isNaN(v) || v < 0 ? 0 : Math.min(v, 999);
+    });
+    var reset = !!(document.getElementById('boReset') || {}).checked;
+    var ref = db.collection('boostsIC').doc(id);
+    var datos = { cupos: cupos, actualizadoAt: new Date().toISOString(), actualizadoPor: (miPerfil && miPerfil.name) || (yo && yo.email) || '' };
+    var prev = _boosts[id];
+    if (reset || !prev || !prev.usados) datos.usados = { black: 0, gold: 0, asciende: 0, etiqueta: 0 };
+    try{
+      await ref.set(datos, { merge: true });
+      cerrarPanel(); toast('Boosts guardados'); if (seccion === 'equipo') ver('equipo');
+    }catch(e){ console.error(e); toast(msgPermiso(e, 'No se pudo guardar')); }
+  }
+
+  // ---- Pedidos ----
+  var _pedBoost = [];
+  function estadoPedido(p){
+    return { pendiente: ['Por aprobar', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'mal'], cancelado: ['Cancelado', 'gris'] }[p.estado] || [p.estado || '', 'gris'];
+  }
+  function filaPedidoBoost(p){
+    var x = boostTipo(p.tipo), e = estadoPedido(p);
+    return '<div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+esc(p.tipo)+'"></i><div class="bo-ped-tx"><b>'+esc(x.t)+'</b>' +
+      '<span>'+esc(p.propertyTitle || 'Propiedad')+(p.creadoAt ? ' · '+hace(p.creadoAt) : '')+'</span>' +
+      (p.nota ? '<span class="bo-nota">“'+esc(p.nota)+'”</span>' : '') +
+      (p.motivo ? '<span class="bo-nota">Motivo: '+esc(p.motivo)+'</span>' : '') +
+      '</div><span class="bo-est '+e[1]+'">'+esc(e[0])+'</span></div>';
+  }
+  async function pedidosBoostPendientes(){
+    var s = await db.collection('pedidosBoostIC').where('estado', '==', 'pendiente').get();
+    return s.docs.map(function(d){ return Object.assign({ _id: d.id }, d.data()); })
+      .sort(function(a, c){ return String(a.creadoAt||'').localeCompare(String(c.creadoAt||'')); });
+  }
+  // Lista de pedidos por aprobar (se abre desde la Bandeja).
+  async function panelPedidosBoost(){
+    try{
+      var r = await Promise.all([pedidosBoostPendientes(), cargarBoosts()]);
+      _pedBoost = r[0];
+    }catch(e){ console.error(e); toast(msgPermiso(e, 'No se pudieron leer los pedidos')); return; }
+    var cuerpo = !_pedBoost.length
+      ? '<div class="vacio" style="padding:30px 10px"><i class="fas fa-circle-check" style="color:var(--ok)"></i><h3>Nada por aprobar</h3><p>Cuando un agente pida un boost, aparece acá.</p></div>'
+      : '<p class="cp-nota" style="margin-top:0">Al aprobar se descuenta uno de su paquete. Después aplicalo en InfoCasas (el botón abre el aviso).</p>' +
+        _pedBoost.map(function(p, i){
+          var x = boostTipo(p.tipo), b = _boosts[p.agenteUid], lib = boostLibres(b, p.tipo);
+          return '<div class="bo-card"><div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+esc(p.tipo)+'"></i><div class="bo-ped-tx"><b>'+esc(x.t)+'</b>' +
+            '<span>'+esc(p.agenteNombre || 'Agente')+' · '+hace(p.creadoAt)+'</span>' +
+            '<span><a href="propiedad.html?id='+encodeURIComponent(p.propertyId)+'" target="_blank">'+esc(p.propertyTitle || 'Ver propiedad')+'</a></span>' +
+            (p.nota ? '<span class="bo-nota">“'+esc(p.nota)+'”</span>' : '') +
+            '<span class="bo-nota">'+(lib ? 'Le quedan '+lib+' de '+boostAsig(b, p.tipo) : '<b style="color:var(--bad)">No le quedan de este tipo</b>')+'</span>' +
+            '</div></div><div class="bo-acc">' +
+            '<button class="bd-btn" onclick="rechazarPedidoBoost('+i+')"><i class="fas fa-xmark"></i> Rechazar</button>' +
+            '<button class="bd-btn pri" onclick="aprobarPedidoBoost('+i+')"'+(lib?'':' disabled')+'><i class="fas fa-check"></i> Aprobar</button></div></div>';
+        }).join('');
+    abrirPanel('Pedidos de boosts de InfoCasas', cuerpo, null);
+  }
+  async function aprobarPedidoBoost(i){
+    var p = _pedBoost[i]; if (!p) return;
+    var pRef = db.collection('pedidosBoostIC').doc(p._id), bRef = db.collection('boostsIC').doc(p.agenteUid);
+    try{
+      await db.runTransaction(async function(tx){
+        var ps = await tx.get(pRef), bs = await tx.get(bRef);
+        if (!ps.exists || (ps.data() || {}).estado !== 'pendiente') throw new Error('Este pedido ya se resolvió.');
+        var b = bs.exists ? bs.data() : {};
+        if (!boostLibres(b, p.tipo)) throw new Error('No le quedan boosts de este tipo.');
+        var usados = Object.assign({}, b.usados || {});
+        usados[p.tipo] = boostUsados(b, p.tipo) + 1;
+        tx.update(bRef, { usados: usados });
+        tx.update(pRef, { estado: 'aprobado', resueltoAt: new Date().toISOString(), resueltoPor: (miPerfil && miPerfil.name) || '' });
+      });
+      toast('Aprobado: aplicalo en InfoCasas');
+      // Abre el aviso para aplicarlo ahí mismo, si la propiedad tiene el link.
+      try{
+        var pr = await db.collection('properties').doc(p.propertyId).get();
+        var d = pr.exists ? pr.data() : {}, url = urlInfocasas(d);
+        if (url) window.open(url, '_blank');
+      }catch(e){}
+    }catch(e){ console.error(e); toast(e && e.message && !e.code ? e.message : msgPermiso(e, 'No se pudo aprobar')); }
+    panelPedidosBoost(); contadores(); if (seccion === 'bandeja') ver('bandeja');
+  }
+  function urlInfocasas(p){
+    var id = p.icFrPropertyId || '';
+    if (!id && p.infocasasUrl){ var m = String(p.infocasasUrl).split('?')[0].split('#')[0].match(/(\d{6,})\/?$/); if (m) id = m[1]; }
+    if (id) return 'https://www.infocasas.com.uy/detalle/' + encodeURIComponent(id);
+    return /^https?:\/\//i.test(p.infocasasUrl || '') ? p.infocasasUrl : '';
+  }
+  async function rechazarPedidoBoost(i){
+    var p = _pedBoost[i]; if (!p) return;
+    var motivo = prompt('¿Por qué lo rechazás? (lo ve el agente, podés dejarlo vacío)', '');
+    if (motivo === null) return;
+    try{
+      await db.collection('pedidosBoostIC').doc(p._id).update({ estado: 'rechazado', motivo: String(motivo).slice(0, 200),
+        resueltoAt: new Date().toISOString(), resueltoPor: (miPerfil && miPerfil.name) || '' });
+      toast('Pedido rechazado');
+    }catch(e){ console.error(e); toast(msgPermiso(e, 'No se pudo rechazar')); }
+    panelPedidosBoost(); contadores(); if (seccion === 'bandeja') ver('bandeja');
+  }
+  window.panelBoosts = panelBoosts;
+  window.panelPedidosBoost = panelPedidosBoost;
+  window.aprobarPedidoBoost = aprobarPedidoBoost;
+  window.rechazarPedidoBoost = rechazarPedidoBoost;
+</script>
+<style>
+  .bo-lista{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .bo-fila{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid var(--line-2)}
+  .bo-fila:last-child{border-bottom:none}
+  .bo-ic{width:30px;height:30px;border-radius:9px;display:inline-flex;align-items:center;justify-content:center;flex:none;font-size:.82rem;color:#fff;background:#8a8f96}
+  .bo-black{background:#111}
+  .bo-gold{background:#c9a227}
+  .bo-asciende{background:#15a05a}
+  .bo-etiqueta{background:#6b4fa0}
+  .bo-nom{flex:1;font-size:.9rem;font-weight:600;color:var(--ink)}
+  .bo-nom small{display:block;font-size:.74rem;font-weight:400;color:var(--muted)}
+  .bo-fila input{width:70px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-family:inherit;font-size:.95rem;text-align:center}
+  .bo-sub{margin:20px 0 8px;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .bo-peds{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .bo-ped{display:flex;align-items:flex-start;gap:11px;padding:11px 13px;border-bottom:1px solid var(--line-2)}
+  .bo-peds .bo-ped:last-child{border-bottom:none}
+  .bo-ped-tx{flex:1;min-width:0}
+  .bo-ped-tx b{display:block;font-size:.88rem}
+  .bo-ped-tx span{display:block;font-size:.78rem;color:var(--muted);margin-top:2px;overflow-wrap:anywhere}
+  .bo-ped-tx a{color:var(--navy)}
+  .bo-nota{font-style:italic}
+  .bo-est{flex:none;font-size:.68rem;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--paper);color:var(--muted)}
+  .bo-est.warn{background:#fffbeb;color:var(--warn)} .bo-est.ok{background:#ecfdf3;color:var(--ok)} .bo-est.mal{background:#fef2f2;color:var(--bad)}
+  .bo-card{border:1px solid var(--line);border-radius:12px;margin-bottom:12px;overflow:hidden}
+  .bo-card .bo-ped{border-bottom:1px solid var(--line-2)}
+  .bo-acc{display:flex;gap:8px;padding:10px 13px;background:var(--paper)}
+  .bo-acc .bd-btn{flex:1;justify-content:center}
+</style>
 <!-- Registro del token para push. Faltaba en esta página: sin esto el
      agente que solo usa esta pantalla nunca queda registrado y no recibe avisos. -->
 <script src="fcm-init.js"></script>

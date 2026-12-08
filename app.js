@@ -8846,9 +8846,16 @@
     ficha: (id) => openPropertyTab(id),
     baja: (id) => irAGestion(id),
     eliminar: (id) => deleteProperty(id),
-    bajaAsociado: (id) => cambiarBajaAsociado(id)
+    bajaAsociado: (id) => cambiarBajaAsociado(id),
+    boost: (id) => window.BoostsIC && BoostsIC.abrir(id)
   };
   let _masAcc = null;
+  // Boosts de InfoCasas (boosts-infocasas.js): solo sobre una propiedad propia
+  // en el mercado y si la Dirección le asignó boosts.
+  function puedePedirBoost(p) {
+    return !!(currentUser && p && p.ownerId === currentUser.uid && window.BoostsIC && BoostsIC.tieneBoosts() &&
+      ['available', 'reserved', 'tasacion', 'tasado'].indexOf(p.status || 'available') >= 0);
+  }
   function abrirMasAcciones(id, btn) {
     if (_masAcc && _masAcc.btn === btn) { cerrarMasAcciones(true); return; }
     cerrarMasAcciones(false);
@@ -8867,6 +8874,7 @@
       html += op('compartir', 'fas fa-share-nodes', 'Compartir', 'Con foto en WhatsApp y redes');
       html += op('portales', 'fas fa-bullhorn', 'Portales', 'Mercado Libre, InfoCasas y Casas y Más');
       html += op('ficha', 'fas fa-arrow-up-right-from-square', 'Ver ficha pública', 'Como la ve el cliente');
+      if (puedePedirBoost(p)) html += op('boost', 'fas fa-rocket', 'Pedir boost en InfoCasas', 'Destacado, Asciende o Etiqueta de tu paquete', 'oro');
       html += '<div class="ma-sep" role="separator"></div>';
       html += st === 'archived'
         ? op('bajaAsociado', 'fas fa-rotate-left', 'Volver a publicar', 'Ocupa un lugar de tu plan')
@@ -8877,6 +8885,7 @@
     html += op('compartir', 'fas fa-share-nodes', 'Compartir', 'Con foto en WhatsApp y redes');
     html += op('portales', 'fas fa-bullhorn', 'Portales', 'Mercado Libre, InfoCasas y Casas y Más');
     html += op('ficha', 'fas fa-arrow-up-right-from-square', 'Ver ficha pública', 'Como la ve el cliente');
+    if (puedePedirBoost(p)) html += op('boost', 'fas fa-rocket', 'Pedir boost en InfoCasas', 'Destacado, Asciende o Etiqueta de tu paquete');
     const cierre = [];
     // Dar de baja solo tiene sentido mientras la propiedad está en el mercado.
     if (st === 'available' || st === 'reserved') cierre.push(op('baja', 'fas fa-circle-stop', 'Dar de baja', 'Se hace cerrando la gestión del cliente'));
