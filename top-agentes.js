@@ -78,7 +78,8 @@
           var quien = c.agenteUid || p.ownerId || '';
           var mes = mesDeFecha(c.fecha);
           if (!quien || !mes) return;
-          cierres.push({ uid: quien, nombre: c.agenteNombre || p.ownerName || '', tipo: c.tipo === 'venta' ? 'venta' : 'alquiler', mes: mes });
+          var dia = /^\d{4}-\d{2}-\d{2}/.test(String(c.fecha || '')) ? String(c.fecha).slice(0, 10) : mes + '-31';
+          cierres.push({ uid: quien, nombre: c.agenteNombre || p.ownerName || '', tipo: c.tipo === 'venta' ? 'venta' : 'alquiler', mes: mes, dia: dia });
         });
       });
       return cierres;
@@ -94,22 +95,25 @@
       (window.ADMIN_EMAIL && String(p.email || '').toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase())));
   }
   // Ranking general del período (ventas + alquileres): [{uid, nombre, n, v, a, pos}],
-  // de más a menos cierres; en empate, primero quien tiene más ventas.
-  // Empatados en todo comparten puesto.
+  // de más a menos cierres. En empate va primero quien tiene más ventas y, si
+  // siguen iguales, quien llegó antes a esa cantidad (su último cierre es más
+  // viejo). Así cada uno tiene su puesto: antes los empatados compartían el 2.º
+  // y la portada mostraba dos "2.º" y escondía al resto (Anibal, dic 2026).
   function ranking(per) {
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
       if (per === 'mes' ? c.mes !== hoy : c.mes.slice(0, 4) !== anio) return;
       if (excluido(c.uid)) return;
-      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0 });
+      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0, ult: '' });
       x.n++;
+      if (c.dia > x.ult) x.ult = c.dia;
       if (c.tipo === 'venta') x.v++; else x.a++;
       if (!x.nombre && c.nombre) x.nombre = c.nombre;
     });
     var l = Object.keys(cuenta).map(function (k) { return cuenta[k]; });
     l.forEach(function (x) { x.nombre = nombreDe(x.uid, x.nombre); });
-    l.sort(function (a, b) { return b.n - a.n || b.v - a.v || a.nombre.localeCompare(b.nombre, 'es'); });
-    l.forEach(function (x, i) { x.pos = i && l[i - 1].n === x.n && l[i - 1].v === x.v ? l[i - 1].pos : i + 1; });
+    l.sort(function (a, b) { return b.n - a.n || b.v - a.v || a.ult.localeCompare(b.ult) || a.nombre.localeCompare(b.nombre, 'es'); });
+    l.forEach(function (x, i) { x.pos = i + 1; });
     return l;
   }
   function perfilDe(u) { try { return (typeof allUsers === 'object' && allUsers && allUsers[u]) || null; } catch (e) { return null; } }
