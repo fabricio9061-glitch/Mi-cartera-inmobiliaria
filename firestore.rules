@@ -716,14 +716,28 @@ service cloud.firestore {
       allow read: if isInterno();
       allow write: if esDireccion();
     }
+    // Presupuesto interno de cada recompensa (tope en US$ o $). Los agentes no
+    // lo ven: por eso va aparte y no dentro de recompensas/{id}.
+    match /recompensasCostos/{id} {
+      allow read, write: if esDireccion();
+    }
 
     // ============ CANJES (pedidos de recompensa) ============
+    // Un pedido tiene que ser de una recompensa que existe, está disponible
+    // (activo distinto de false) y por EXACTAMENTE los puntos que pide hoy el
+    // catálogo: así nadie pide un premio por menos puntos editando la página.
     match /canjes/{id} {
       allow read: if isInterno()
                   && (resource.data.agenteUid == request.auth.uid || esDireccion());
       allow create: if isInterno()
                     && request.resource.data.agenteUid == request.auth.uid
-                    && request.resource.data.status == 'pendiente';
+                    && request.resource.data.status == 'pendiente'
+                    && request.resource.data.recompensaId is string
+                    && exists(/databases/$(database)/documents/recompensas/$(request.resource.data.recompensaId))
+                    && get(/databases/$(database)/documents/recompensas/$(request.resource.data.recompensaId)).data.get('activo', true) != false
+                    && request.resource.data.costoPuntos is number
+                    && request.resource.data.costoPuntos > 0
+                    && request.resource.data.costoPuntos == get(/databases/$(database)/documents/recompensas/$(request.resource.data.recompensaId)).data.costoPuntos;
       allow update, delete: if esDireccion();
     }
 
