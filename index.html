@@ -289,9 +289,18 @@
     .tp-mas:hover i{ transform:translateX(3px); }
     @media (max-width:640px){
       .mv-top{ margin-top:20px; }
-      .tp-fila{ grid-template-columns:1fr; gap:8px; }
+      /* En celular, los tres puestos son cuadritos uno al lado del otro (Anibal):
+         foto arriba, puesto, nombre y monto. "Tu puesto" va abajo, en una fila. */
+      .tp-fila{ grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
       .tp-card{ padding:9px 11px; background:rgba(22,39,63,.72); backdrop-filter:blur(4px); }
-      .tp-av{ width:36px; height:36px; font-size:.8rem; }
+      .tp-card:not(.tp-mia){ flex-direction:column; align-items:center; text-align:center; gap:6px; padding:10px 6px; }
+      .tp-card:not(.tp-mia) .tp-tx{ align-items:center; width:100%; }
+      .tp-card:not(.tp-mia) .tp-k{ font-size:.6rem; letter-spacing:.04em; }
+      .tp-card:not(.tp-mia) .tp-nm{ font-size:.86rem; max-width:100%; }
+      .tp-card:not(.tp-mia) .tp-ct{ font-size:.78rem; }
+      .tp-card:not(.tp-mia) .tp-det{ display:none; }
+      .tp-av{ width:40px; height:40px; font-size:.8rem; }
+      .tp-mia .tp-av{ width:34px; height:34px; }
     }
     /* Top completo */
     .tp-modal{ position:fixed; inset:0; z-index:10050; background:rgba(15,23,34,.55); display:flex; align-items:center; justify-content:center; padding:16px; }
@@ -1959,7 +1968,7 @@
   </style>
   <script src="app.js?v=20261208b"></script>
   <script src="boosts-infocasas.js?v=20261208a"></script>
-  <script src="top-agentes.js?v=20261208h"></script>
+  <script src="top-agentes.js?v=20261208i"></script>
   <!-- ====== MENÚ DEL VISITANTE (celular) ======
        En celular la barra oculta los enlaces del encabezado; este menú es la
        forma de llegar a "Vendé tu propiedad", "Trabajá con nosotros" y al acceso
