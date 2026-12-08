@@ -250,6 +250,59 @@
     /* Calculadora de garantías: a la vista en la portada, debajo de las
        propiedades (al lado de la de vender) y arriba de la lista al filtrar
        alquileres. Antes estaba solo en el pie y quedaba escondida. */
+    /* ===== Top de agentes (top-agentes.js) — solo con sesión de un agente de MALAVE =====
+       Tres tarjetas en la portada: líder en ventas y en alquileres del mes, y el
+       puesto de quien mira. "Ver el top completo" abre la lista por mes o por año. */
+    .mv-top{ margin-top:26px; max-width:640px; }
+    .mv-top[hidden]{ display:none; }
+    .tp-fila{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .tp-mia{ grid-column:1 / -1; }
+    .tp-card{ display:flex; align-items:center; gap:11px; min-width:0; padding:11px 12px; text-align:left; color:#fff; cursor:pointer;
+      font:inherit; background:rgba(255,255,255,.07); border:1px solid rgba(201,162,39,.38); border-radius:14px; transition:background .2s,border-color .2s; }
+    .tp-card:hover{ background:rgba(255,255,255,.12); border-color:var(--mvGold); }
+    .tp-card:focus-visible, .tp-mas:focus-visible{ outline:2px solid var(--mvGold); outline-offset:3px; }
+    .tp-mia{ border-style:dashed; border-color:rgba(255,255,255,.32); }
+    .tp-vacia .tp-nm{ opacity:.85; }
+    .tp-av{ flex:none; width:42px; height:42px; border-radius:50%; display:grid; place-items:center; overflow:hidden; font-weight:600; font-size:.9rem;
+      color:#fff; background:#2f445d; box-shadow:0 0 0 2px var(--mvGold); }
+    .tp-av img{ width:100%; height:100%; object-fit:cover; }
+    .tp-av-vacio{ background:transparent; color:var(--mvGold); box-shadow:0 0 0 1px rgba(201,162,39,.5); }
+    .tp-tx{ display:flex; flex-direction:column; min-width:0; line-height:1.25; }
+    .tp-k{ font-size:.66rem; letter-spacing:.07em; text-transform:uppercase; color:var(--mvGold); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tp-k i{ margin-right:3px; }
+    .tp-nm{ font-weight:600; font-size:.95rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tp-ct{ font-size:.8rem; color:rgba(255,255,255,.7); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tp-mas{ margin-top:10px; padding:4px 0; background:none; border:0; color:var(--mvGold); font:inherit; font-size:.9rem; cursor:pointer; }
+    .tp-mas i{ font-size:.75rem; margin-left:4px; transition:transform .2s; }
+    .tp-mas:hover i{ transform:translateX(3px); }
+    @media (max-width:640px){
+      .mv-top{ margin-top:20px; }
+      .tp-fila{ grid-template-columns:1fr; gap:8px; }
+      .tp-card{ padding:9px 11px; background:rgba(22,39,63,.72); backdrop-filter:blur(4px); }
+      .tp-av{ width:36px; height:36px; font-size:.8rem; }
+    }
+    /* Top completo */
+    .tp-modal{ position:fixed; inset:0; z-index:10050; background:rgba(15,23,34,.55); display:flex; align-items:center; justify-content:center; padding:16px; }
+    .tp-modal[hidden]{ display:none; }
+    body.tp-abierto{ overflow:hidden; }
+    .tp-panel{ width:100%; max-width:440px; max-height:86vh; overflow:auto; background:#fff; border-radius:18px; padding:18px 18px 12px; color:#1d2733;
+      box-shadow:0 20px 60px rgba(0,0,0,.3); font-family:'Jost',sans-serif; }
+    .tp-cab{ display:flex; align-items:center; justify-content:space-between; }
+    .tp-cab h3{ margin:0; font-family:'Cormorant Garamond',serif; font-size:1.7rem; color:var(--mvNavy); }
+    .tp-cab h3 i{ color:var(--mvGold); font-size:1.2rem; margin-right:4px; }
+    .tp-cerrar{ width:36px; height:36px; border-radius:50%; border:0; background:#f1f3f6; color:#5b6574; cursor:pointer; font-size:1rem; }
+    .tp-ctrl{ display:flex; flex-wrap:wrap; gap:8px; margin:14px 0 6px; }
+    .tp-seg{ display:flex; background:#f1f3f6; border-radius:999px; padding:3px; }
+    .tp-seg button{ border:0; background:none; font:500 .85rem 'Jost',sans-serif; color:#5b6574; padding:6px 13px; border-radius:999px; cursor:pointer; }
+    .tp-seg button.on{ background:var(--mvNavy); color:#fff; }
+    .tp-sub{ margin:6px 0 8px; font-size:.82rem; color:#6b7785; }
+    .tp-row{ display:flex; align-items:center; gap:10px; padding:9px 8px; border-top:1px solid #edf0f3; border-radius:10px; }
+    .tp-row.tp-yo{ background:#f7f0db; box-shadow:inset 0 0 0 1.5px var(--mvGold); }
+    .tp-pos{ width:26px; text-align:center; font-weight:600; color:#6b7785; font-size:1rem; }
+    .tp-av-s{ width:32px; height:32px; font-size:.75rem; box-shadow:none; background:#3c5570; }
+    .tp-rn{ flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .tp-rc{ font-weight:600; color:var(--mvNavy); }
+    .tp-nada{ text-align:center; color:#6b7785; padding:24px 8px; margin:0; }
     .mv-hero-calc{ display:inline-flex; align-items:center; gap:10px; margin-top:26px; padding:10px 18px; border:1px solid rgba(201,162,39,.5); border-radius:999px;
       background:rgba(255,255,255,.05); color:#fff; text-decoration:none; font-size:.92rem; transition:border-color .2s, background .2s; }
     .mv-hero-calc i:first-child{ color:var(--mvGold); }
@@ -749,6 +802,8 @@
             <a class="mv-stat" href="#propiedades" onclick="event.preventDefault();mvFiltrar('sale')"><span class="mv-stat-num" id="statSale">0</span><span class="mv-stat-lbl">En venta</span></a>
             <a class="mv-stat" href="#propiedades" onclick="event.preventDefault();mvFiltrar('rent')"><span class="mv-stat-num" id="statRent">0</span><span class="mv-stat-lbl">En alquiler</span></a>
           </div>
+          <!-- Top de agentes: solo con sesión de un agente de MALAVE (top-agentes.js). -->
+          <div class="mv-top" id="mvTop" hidden></div>
           <a class="mv-hero-calc" href="calculadora-garantias-alquiler.html"><i class="fas fa-calculator" aria-hidden="true"></i><span class="largo">¿Vas a alquilar? Calculá qué garantía te aprueban</span><span class="corto">Calculá tu garantía de alquiler</span><i class="fas fa-arrow-right" aria-hidden="true"></i></a>
         </div>
       </div>
@@ -1888,8 +1943,9 @@
       #mlModalBody .pt-tab .pm-nivel { font-size: 10.5px; padding: 2px 6px }
     }
   </style>
-  <script src="app.js?v=20261208a"></script>
+  <script src="app.js?v=20261208b"></script>
   <script src="boosts-infocasas.js?v=20261208a"></script>
+  <script src="top-agentes.js?v=20261208a"></script>
   <!-- ====== MENÚ DEL VISITANTE (celular) ======
        En celular la barra oculta los enlaces del encabezado; este menú es la
        forma de llegar a "Vendé tu propiedad", "Trabajá con nosotros" y al acceso
