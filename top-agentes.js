@@ -2,11 +2,11 @@
    TOP DE AGENTES — en la portada, solo para el equipo
    --------------------------------------------------------------------------
    Con sesión de un agente de MALAVE (no un Agente Asociado ni el público),
-   la portada muestra tres tarjetas debajo de los números:
-     · quién lidera en ventas este mes
-     · quién lidera en alquileres este mes
+   la portada muestra un top GENERAL del mes (ventas y alquileres juntos):
+     · los tres primeros
      · en qué puesto está el agente que mira
    y "Ver el top completo" abre la lista entera, por mes o por año.
+   El CEO no participa (Anibal, dic 2026): ni rank 'ceo' ni el correo ADMIN_EMAIL.
    Cuenta los cierres CONFIRMADOS, igual que Rentabilidad: el actual de cada
    propiedad (cierreConfirmado) y los que pasaron al historial
    (cierresAnteriores). Cada cierre es del agente que cerró (cierre.agenteUid;
@@ -20,7 +20,7 @@
   var MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
     'septiembre', 'octubre', 'noviembre', 'diciembre'];
   var db = firebase.firestore();
-  var uid = null, cierres = null, cargando = null, periodo = 'mes', pestania = 'venta';
+  var uid = null, cierres = null, cargando = null, periodo = 'mes', sinTop = {};
 
   function esc(s) {
     if (typeof mvEsc === 'function') return mvEsc(s);
@@ -60,8 +60,12 @@
     if (cargando) return cargando;
     cargando = Promise.all([
       db.collection('properties').where('cierreConfirmado', '==', true).get(),
-      db.collection('properties').where('tieneCierresAnteriores', '==', true).get().catch(function () { return null; })
+      db.collection('properties').where('tieneCierresAnteriores', '==', true).get().catch(function () { return null; }),
+      db.collection('users').where('rank', '==', 'ceo').get().catch(function () { return null; }),
+      window.ADMIN_EMAIL ? db.collection('users').where('email', '==', window.ADMIN_EMAIL).get().catch(function () { return null; }) : null
     ]).then(function (r) {
+      sinTop = {};
+      [r[2], r[3]].forEach(function (snap) { if (snap) snap.forEach(function (d) { sinTop[d.id] = 1; }); });
       var props = {};
       [r[0], r[1]].forEach(function (snap) {
         if (snap) snap.forEach(function (d) { var p = d.data() || {}; if (p.asociado !== true) props[d.id] = p; });
@@ -81,21 +85,30 @@
     return cargando;
   }
 
-  // Ranking de un tipo en el período: [{uid, nombre, n, pos}], de más a menos.
-  // Empatados comparten puesto (dos con 3 ventas son los dos 1.º).
-  function ranking(tipo, per) {
+  // ¿Queda fuera del top? El CEO no compite con su equipo.
+  function excluido(u) {
+    if (sinTop[u]) return true;
+    var p = perfilDe(u);
+    return !!(p && (String(p.rank || '').toLowerCase() === 'ceo' ||
+      (window.ADMIN_EMAIL && String(p.email || '').toLowerCase() === String(window.ADMIN_EMAIL).toLowerCase())));
+  }
+  // Ranking general del período (ventas + alquileres): [{uid, nombre, n, v, a, pos}],
+  // de más a menos cierres; en empate, primero quien tiene más ventas.
+  // Empatados en todo comparten puesto.
+  function ranking(per) {
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
-      if (c.tipo !== tipo) return;
       if (per === 'mes' ? c.mes !== hoy : c.mes.slice(0, 4) !== anio) return;
-      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0 });
+      if (excluido(c.uid)) return;
+      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0 });
       x.n++;
+      if (c.tipo === 'venta') x.v++; else x.a++;
       if (!x.nombre && c.nombre) x.nombre = c.nombre;
     });
     var l = Object.keys(cuenta).map(function (k) { return cuenta[k]; });
     l.forEach(function (x) { x.nombre = nombreDe(x.uid, x.nombre); });
-    l.sort(function (a, b) { return b.n - a.n || a.nombre.localeCompare(b.nombre, 'es'); });
-    l.forEach(function (x, i) { x.pos = i && l[i - 1].n === x.n ? l[i - 1].pos : i + 1; });
+    l.sort(function (a, b) { return b.n - a.n || b.v - a.v || a.nombre.localeCompare(b.nombre, 'es'); });
+    l.forEach(function (x, i) { x.pos = i && l[i - 1].n === x.n && l[i - 1].v === x.v ? l[i - 1].pos : i + 1; });
     return l;
   }
   function perfilDe(u) { try { return (typeof allUsers === 'object' && allUsers && allUsers[u]) || null; } catch (e) { return null; } }
@@ -113,40 +126,40 @@
   // ---------- Portada ----------
   function caja() { return document.getElementById('mvTop'); }
 
-  function tarjetaLider(tipo) {
-    var l = ranking(tipo, 'mes'), mes = nombreMes(mesHoy()).slice(0, 3);
-    var tit = (tipo === 'venta' ? '<i class="fas fa-key"></i> Líder en ventas' : '<i class="fas fa-house"></i> Líder en alquileres') + ' · ' + esc(mes);
-    if (!l.length) {
-      return '<button type="button" class="tp-card tp-vacia" data-tp="' + tipo + '"><span class="tp-av tp-av-vacio"><i class="fas fa-trophy"></i></span><span class="tp-tx">' +
-        '<span class="tp-k">' + tit + '</span><span class="tp-nm">Nadie todavía</span><span class="tp-ct">¡El primero se lo lleva!</span></span></button>';
-    }
-    var lid = l.filter(function (x) { return x.pos === 1; }), a = lid[0];
-    var nm = nombreCorto(a.nombre) + (lid.length > 1 ? ' y ' + (lid.length === 2 ? nombreCorto(lid[1].nombre) : (lid.length - 1) + ' más') : '');
-    return '<button type="button" class="tp-card" data-tp="' + tipo + '">' + avatar(a.uid, a.nombre) + '<span class="tp-tx">' +
-      '<span class="tp-k">' + tit + '</span><span class="tp-nm">' + esc(nm) + '</span><span class="tp-ct">' + plural(a.n, tipo) + '</span></span></button>';
+  function cuantos(n) { return n + (n === 1 ? ' cierre' : ' cierres'); }
+  function detalle(x) {
+    return [x.v ? plural(x.v, 'venta') : '', x.a ? plural(x.a, 'alquiler') : ''].filter(Boolean).join(' y ');
   }
-  function tarjetaMia() {
-    var v = ranking('venta', 'mes'), al = ranking('alquiler', 'mes');
-    var mv = v.filter(function (x) { return x.uid === uid; })[0], ma = al.filter(function (x) { return x.uid === uid; })[0];
-    var yo = perfilDe(uid), nombre = (yo && yo.name) || '';
-    var nm, ct;
-    if (!mv && !ma) { nm = 'Sin cierres este mes'; ct = 'Con uno ya entrás al top'; }
-    else {
-      var partes = [];
-      if (mv) partes.push(mv.pos + '.º en ventas');
-      if (ma) partes.push(ma.pos + '.º en alquileres');
-      nm = partes.join(' · ');
-      ct = [mv ? plural(mv.n, 'venta') : '', ma ? plural(ma.n, 'alquiler') : ''].filter(Boolean).join(' y ');
+  var MED = ['🥇', '🥈', '🥉'];
+  function tarjetaPuesto(l, i) {
+    var mes = nombreMes(mesHoy()).slice(0, 3), x = l[i];
+    if (!x) {
+      return '<button type="button" class="tp-card tp-vacia" data-tp="1"><span class="tp-av tp-av-vacio"><i class="fas fa-trophy"></i></span><span class="tp-tx">' +
+        '<span class="tp-k">' + (i + 1) + '.º puesto · ' + esc(mes) + '</span><span class="tp-nm">Libre</span><span class="tp-ct">' +
+        (i ? 'Todavía nadie' : '¡El primero se lo lleva!') + '</span></span></button>';
     }
-    return '<button type="button" class="tp-card tp-mia" data-tp="' + (mv || !ma ? 'venta' : 'alquiler') + '">' + avatar(uid, nombre) + '<span class="tp-tx">' +
+    return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1">' + avatar(x.uid, x.nombre) + '<span class="tp-tx">' +
+      '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto · ' + esc(mes) + '</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
+      '</span><span class="tp-ct">' + cuantos(x.n) + ' · ' + esc(detalle(x)) + '</span></span></button>';
+  }
+  function tarjetaMia(l) {
+    var mi = l.filter(function (x) { return x.uid === uid; })[0];
+    var yo = perfilDe(uid), nombre = (yo && yo.name) || '';
+    var nm = mi ? mi.pos + '.º de ' + l.length : 'Sin cierres este mes';
+    var ct = mi ? cuantos(mi.n) + ' · ' + detalle(mi) : 'Con uno ya entrás al top';
+    return '<button type="button" class="tp-card tp-mia" data-tp="1">' + avatar(uid, nombre) + '<span class="tp-tx">' +
       '<span class="tp-k">Tu puesto</span><span class="tp-nm">' + esc(nm) + '</span><span class="tp-ct">' + esc(ct) + '</span></span></button>';
   }
   function pintar() {
     var el = caja();
     if (!el) return;
     if (!uid || !cierres) { el.hidden = true; el.innerHTML = ''; return; }
-    el.innerHTML = '<div class="tp-fila">' + tarjetaLider('venta') + tarjetaLider('alquiler') + tarjetaMia() + '</div>' +
-      '<button type="button" class="tp-mas" data-tp="venta">Ver el top completo <i class="fas fa-arrow-right"></i></button>';
+    var l = ranking('mes');
+    // El CEO no tiene puesto: ve solo los tres primeros.
+    var mia = excluido(uid) ? '' : tarjetaMia(l);
+    el.innerHTML = '<div class="tp-titulo"><i class="fas fa-trophy"></i> Top del mes</div>' +
+      '<div class="tp-fila' + (mia ? '' : ' tp-sin-mia') + '">' + tarjetaPuesto(l, 0) + tarjetaPuesto(l, 1) + tarjetaPuesto(l, 2) + mia + '</div>' +
+      '<button type="button" class="tp-mas" data-tp="1">Ver el top completo <i class="fas fa-arrow-right"></i></button>';
     el.hidden = false;
   }
 
@@ -163,15 +176,14 @@
     m.setAttribute('aria-label', 'Top de agentes');
     m.innerHTML = '<div class="tp-panel"><div class="tp-cab"><h3><i class="fas fa-trophy"></i> Top de agentes</h3>' +
       '<button type="button" class="tp-cerrar" aria-label="Cerrar"><i class="fas fa-xmark"></i></button></div>' +
-      '<div class="tp-ctrl"><div class="tp-seg" data-g="tipo"><button type="button" data-v="venta">Ventas</button><button type="button" data-v="alquiler">Alquileres</button></div>' +
-      '<div class="tp-seg" data-g="per"><button type="button" data-v="mes">Este mes</button><button type="button" data-v="anio">Este año</button></div></div>' +
+      '<div class="tp-ctrl"><div class="tp-seg" data-g="per"><button type="button" data-v="mes">Este mes</button><button type="button" data-v="anio">Este año</button></div></div>' +
       '<p class="tp-sub"></p><div class="tp-lista"></div></div>';
     document.body.appendChild(m);
     m.addEventListener('click', function (e) {
       if (e.target === m || e.target.closest('.tp-cerrar')) { cerrar(); return; }
       var b = e.target.closest('.tp-seg button');
       if (!b) return;
-      if (b.parentNode.getAttribute('data-g') === 'tipo') pestania = b.getAttribute('data-v'); else periodo = b.getAttribute('data-v');
+      periodo = b.getAttribute('data-v');
       pintarModal();
     });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !m.hidden) cerrar(); });
@@ -180,20 +192,19 @@
   function pintarModal() {
     var m = modal(), hoy = mesHoy();
     m.querySelectorAll('.tp-seg button').forEach(function (b) {
-      var on = b.getAttribute('data-v') === (b.parentNode.getAttribute('data-g') === 'tipo' ? pestania : periodo);
+      var on = b.getAttribute('data-v') === periodo;
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    m.querySelector('.tp-sub').textContent = 'Cierres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '.';
-    var l = ranking(pestania, periodo), MED = ['🥇', '🥈', '🥉'];
+    m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '.';
+    var l = ranking(periodo);
     m.querySelector('.tp-lista').innerHTML = l.length ? l.map(function (x) {
       return '<div class="tp-row' + (x.uid === uid ? ' tp-yo' : '') + '"><span class="tp-pos">' + (x.pos <= 3 ? MED[x.pos - 1] : x.pos) + '</span>' +
-        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '</span><span class="tp-rc">' + x.n + '</span></div>';
-    }).join('') : '<p class="tp-nada">Todavía no hay ' + (pestania === 'venta' ? 'ventas' : 'alquileres') + ' confirmados ' + (periodo === 'mes' ? 'este mes' : 'este año') + '.</p>';
+        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span><span class="tp-rc">' + x.n + '</span></div>';
+    }).join('') : '<p class="tp-nada">Todavía no hay cierres confirmados ' + (periodo === 'mes' ? 'este mes' : 'este año') + '.</p>';
   }
   var foco = null;
-  function abrir(tipo) {
-    pestania = tipo === 'alquiler' ? 'alquiler' : 'venta';
+  function abrir() {
     periodo = 'mes';
     foco = document.activeElement;
     var m = modal();
@@ -211,7 +222,7 @@
 
   document.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('#mvTop [data-tp]');
-    if (b) abrir(b.getAttribute('data-tp'));
+    if (b) abrir();
   });
 
   // ---------- Sesión ----------
