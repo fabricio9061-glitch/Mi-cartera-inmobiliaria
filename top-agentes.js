@@ -3,7 +3,8 @@
    --------------------------------------------------------------------------
    Con sesión de un agente de MALAVE (no un Agente Asociado ni el público),
    la portada muestra un top GENERAL del AÑO (ventas y alquileres juntos; con el
-   del mes quedaban puestos vacíos, Anibal pidió el anual):
+   del mes quedaban puestos vacíos, Anibal pidió el anual). El orden lo da lo que
+   le quedó a cada agente en el bolsillo:
      · los tres primeros
      · en qué puesto está el agente que mira
    y "Ver el top completo" abre la lista entera, por mes o por año.
@@ -66,10 +67,15 @@
       // Solo los que siguen en la empresa (Anibal, dic 2026): a quien se le quitó el
       // acceso queda 'rejected' y al eliminado no le queda perfil.
       db.collection('users').where('status', '==', 'approved').get().catch(function () { return null; }),
-      window.ADMIN_EMAIL ? db.collection('users').where('email', '==', window.ADMIN_EMAIL).get().catch(function () { return null; }) : null
+      window.ADMIN_EMAIL ? db.collection('users').where('email', '==', window.ADMIN_EMAIL).get().catch(function () { return null; }) : null,
+      db.collection('config').doc('recompensas').get().catch(function () { return null; })
     ]).then(function (r) {
       activos = r[2] ? {} : null;   // si no se pudo leer, no se filtra
-      [r[2], r[3]].forEach(function (snap) { if (snap && activos) snap.forEach(function (d) { activos[d.id] = 1; }); });
+      var perfiles = {};
+      [r[2], r[3]].forEach(function (snap) { if (snap) snap.forEach(function (d) { perfiles[d.id] = d.data() || {}; if (activos) activos[d.id] = 1; }); });
+      var dolar = r[4] && r[4].exists ? Number((r[4].data() || {}).dolarPesos) : NaN;
+      if (!(dolar > 0)) dolar = 40;   // el mismo valor por defecto que Mis Finanzas
+      var aUSD = function (monto, moneda) { return moneda === 'UYU' ? monto / dolar : monto; };
       var props = {};
       [r[0], r[1]].forEach(function (snap) {
         if (snap) snap.forEach(function (d) { var p = d.data() || {}; if (p.asociado !== true) props[d.id] = p; });
@@ -82,7 +88,16 @@
           var mes = mesDeFecha(c.fecha);
           if (!quien || !mes) return;
           var dia = /^\d{4}-\d{2}-\d{2}/.test(String(c.fecha || '')) ? String(c.fecha).slice(0, 10) : mes + '-31';
-          cierres.push({ uid: quien, nombre: c.agenteNombre || p.ownerName || '', tipo: c.tipo === 'venta' ? 'venta' : 'alquiler', mes: mes, dia: dia });
+          var tipo = c.tipo === 'venta' ? 'venta' : 'alquiler', moneda = c.moneda === 'UYU' ? 'UYU' : 'USD';
+          // Lo que le quedó en el bolsillo, igual que Mis Finanzas: al agente del
+          // cierre su ganancia y a cada compañero del equipo su monto fijo.
+          cierres.push({ uid: quien, nombre: c.agenteNombre || p.ownerName || '', tipo: tipo, mes: mes, dia: dia,
+            usd: aUSD(gananciaDelCierre(c, perfiles[quien]), moneda) });
+          (Array.isArray(c.participantes) ? c.participantes : []).forEach(function (x) {
+            var m = x && Number(x.monto);
+            if (!x || !x.uid || x.uid === quien || !(m > 0)) return;
+            cierres.push({ uid: x.uid, nombre: x.nombre || '', tipo: tipo, mes: mes, dia: dia, usd: aUSD(m, moneda), equipo: true });
+          });
         });
       });
       return cierres;
@@ -90,25 +105,38 @@
     return cargando;
   }
 
-  // Ranking general del período (ventas + alquileres): [{uid, nombre, n, v, a, pos}],
-  // de más a menos cierres. En empate va primero quien tiene más ventas y, si
-  // siguen iguales, quien llegó antes a esa cantidad (su último cierre es más
-  // viejo). Así cada uno tiene su puesto: antes los empatados compartían el 2.º
-  // y la portada mostraba dos "2.º" y escondía al resto (Anibal, dic 2026).
+  // Lo que le quedó al agente en un cierre (copia de gananciaDelCierre de app.js:
+  // si cambia allá, cambiar acá): la ganancia cargada o, en cierres viejos sin
+  // ella, su % de la comisión de la inmobiliaria.
+  function gananciaDelCierre(c, perfil) {
+    if (c.gananciaAgente != null && c.gananciaAgente !== '' && isFinite(Number(c.gananciaAgente))) return Number(c.gananciaAgente);
+    var precio = Number(c.precio) || 0;
+    var comAg = c.tipo === 'venta' ? precio * ((c.agencyPct != null ? Number(c.agencyPct) : 3) / 100) : precio * (c.agencyMonths != null ? Number(c.agencyMonths) : 1);
+    var pct = c.tipo === 'venta' ? Number((perfil || {}).commissionSale) : Number((perfil || {}).commissionRent);
+    return pct ? comAg * pct / 100 : 0;
+  }
+
+  // Ranking general del período (ventas + alquileres): [{uid, nombre, n, v, a, usd, pos}].
+  // El puesto lo da lo que le quedó en el bolsillo (en dólares, los pesos al
+  // dólar de Recompensas), no la cantidad de cierres (Anibal, dic 2026). En
+  // empate: más cierres, quien llegó antes (último cierre más viejo), nombre.
+  // Cada uno tiene su puesto: no hay puestos compartidos. Los montos no se
+  // muestran: solo ordenan.
   function ranking(per) {
     var hoy = mesHoy(), anio = hoy.slice(0, 4), cuenta = {};
     (cierres || []).forEach(function (c) {
       if (per === 'mes' ? c.mes !== hoy : c.mes.slice(0, 4) !== anio) return;
       if (activos && !activos[c.uid]) return;   // ya no está en la empresa
-      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0, ult: '' });
+      var x = cuenta[c.uid] || (cuenta[c.uid] = { uid: c.uid, nombre: c.nombre, n: 0, v: 0, a: 0, usd: 0, ult: '' });
       x.n++;
+      x.usd += c.usd || 0;
       if (c.dia > x.ult) x.ult = c.dia;
       if (c.tipo === 'venta') x.v++; else x.a++;
       if (!x.nombre && c.nombre) x.nombre = c.nombre;
     });
     var l = Object.keys(cuenta).map(function (k) { return cuenta[k]; });
     l.forEach(function (x) { x.nombre = nombreDe(x.uid, x.nombre); });
-    l.sort(function (a, b) { return b.n - a.n || b.v - a.v || a.ult.localeCompare(b.ult) || a.nombre.localeCompare(b.nombre, 'es'); });
+    l.sort(function (a, b) { return b.usd - a.usd || b.n - a.n || a.ult.localeCompare(b.ult) || a.nombre.localeCompare(b.nombre, 'es'); });
     l.forEach(function (x, i) { x.pos = i + 1; });
     return l;
   }
@@ -156,7 +184,9 @@
     if (!el) return;
     if (!uid || !cierres) { el.hidden = true; el.innerHTML = ''; return; }
     var l = ranking('anio');
-    var mia = tarjetaMia(l);
+    // Si ya está entre los tres primeros, su tarjeta lo dice: "Tu puesto" sobra.
+    var yo = l.filter(function (x) { return x.uid === uid; })[0];
+    var mia = yo && yo.pos <= 3 ? '' : tarjetaMia(l);
     el.innerHTML = '<div class="tp-titulo"><i class="fas fa-trophy"></i> Top del año ' + mesHoy().slice(0, 4) + '</div>' +
       '<div class="tp-fila' + (mia ? '' : ' tp-sin-mia') + '">' + tarjetaPuesto(l, 0) + tarjetaPuesto(l, 1) + tarjetaPuesto(l, 2) + mia + '</div>' +
       '<button type="button" class="tp-mas" data-tp="1">Ver el top completo <i class="fas fa-arrow-right"></i></button>';
@@ -196,11 +226,11 @@
       b.classList.toggle('on', on);
       b.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
-    m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '.';
+    m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '. El puesto lo da lo que le quedó a cada uno.';
     var l = ranking(periodo);
     m.querySelector('.tp-lista').innerHTML = l.length ? l.map(function (x) {
       return '<div class="tp-row' + (x.uid === uid ? ' tp-yo' : '') + '"><span class="tp-pos">' + (x.pos <= 3 ? MED[x.pos - 1] : x.pos) + '</span>' +
-        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span><span class="tp-rc">' + x.n + '</span></div>';
+        avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span></div>';
     }).join('') : '<p class="tp-nada">Todavía no hay cierres confirmados ' + (periodo === 'mes' ? 'este mes' : 'este año') + '.</p>';
   }
   var foco = null;
