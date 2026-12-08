@@ -124,7 +124,7 @@
     @media (hover:none){ .rc-foto .lupa{ opacity:.85; width:26px; height:26px; right:7px; bottom:7px; font-size:.7rem; background:rgba(12,23,38,.55); } }
     .rc-catl{ display:flex; align-items:center; gap:6px; font-size:.76rem; font-weight:500; color:var(--gold-osc); }
     .rc-catl i{ font-size:.72rem; }
-    .c-electronica{ background:#eaf1fb; color:#2c5fb8; } .c-viaje{ background:#e8f5ec; color:#1f8a4c; } .c-dinero{ background:#fbf1df; color:#a8690c; }
+    .c-electronica{ background:#eaf1fb; color:#2c5fb8; } .c-viaje{ background:#e8f5ec; color:#1f8a4c; } .c-dinero{ background:#fbf1df; color:#a8690c; } .c-experiencias{ background:#f6ecf5; color:#8e3b7f; }
     .rc-body{ padding:16px 18px 18px; display:flex; flex-direction:column; gap:8px; flex:1; }
     .rc h3{ font-family:'Jost',sans-serif; font-size:1.02rem; font-weight:600; line-height:1.3; }
     .rc-desc{ font-size:.85rem; color:var(--muted); line-height:1.5; }
@@ -165,6 +165,28 @@
     .seg button{ border:0; background:none; border-radius:9px; padding:7px 12px; font-size:.84rem; font-weight:500; color:var(--muted); cursor:pointer; white-space:nowrap; }
     .seg button[aria-pressed="true"]{ background:#fff; color:var(--ink); font-weight:600; box-shadow:0 1px 3px rgba(16,24,40,.14); }
     .seg button .n{ font-size:.72rem; color:var(--soft); margin-left:3px; }
+    .cat-bar{ display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:4px; }
+    .cat-bar .seg{ margin-bottom:10px; }
+    .cat-bar .seg-l{ font-size:.8rem; color:var(--muted); margin-right:4px; align-self:center; }
+    .cat-sec{ font-size:1.35rem; margin:18px 0 12px; display:flex; align-items:center; gap:10px; }
+    .cat-sec:first-of-type{ margin-top:4px; }
+    .cat-sec i{ font-size:.95rem; color:var(--gold); }
+    .condiciones{ background:#fff; border:1px solid var(--line); border-radius:16px; padding:14px 18px; margin-top:20px; }
+    .condiciones summary{ cursor:pointer; font-weight:600; color:var(--ink); font-size:.92rem; }
+    .condiciones ul{ margin:10px 0 2px 20px; font-size:.86rem; color:var(--muted); line-height:1.6; }
+    .condiciones li + li{ margin-top:5px; }
+    .tag-off{ font-size:.72rem; font-weight:600; background:#fdecea; color:var(--danger); border-radius:999px; padding:2px 9px; margin-left:6px; }
+    .plan-tabla{ width:100%; border-collapse:collapse; font-size:.84rem; margin:6px 0 14px; }
+    .plan-tabla th, .plan-tabla td{ text-align:left; padding:7px 8px; border-bottom:1px solid var(--line2); }
+    .plan-tabla th{ font-size:.76rem; color:var(--muted); font-weight:500; }
+    .plan-tabla td.n{ text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+    .plan-tabla .cambia{ color:var(--gold-osc); font-weight:600; }
+    .plan-scroll{ overflow-x:auto; }
+    .nota{ font-size:.82rem; color:var(--muted); background:var(--paper); border-radius:11px; padding:10px 12px; margin-bottom:12px; line-height:1.55; }
+    .nota b{ color:var(--ink); }
+    .campo-check, .campo label.campo-check{ display:flex; align-items:center; gap:8px; font-size:.88rem; color:var(--text); margin-top:6px; cursor:pointer; }
+    .campo-check input, .campo .campo-check input{ width:auto; flex:none; }
+    .plan-tabla th.n{ text-align:right; }
 
     /* ---- Formularios (Dirección) ---- */
     .caja{ background:#fff; border:1px solid var(--line); border-radius:18px; padding:22px 24px; margin-bottom:18px; }
@@ -359,18 +381,80 @@
       });
     }
 
+    // El orden de esta lista es el de las secciones cuando se ordena por categoría.
     const CATS = {
-      electronica: { label:'Electrónica', icon:'fa-laptop' },
-      viaje:       { label:'Viaje',       icon:'fa-plane' },
-      dinero:      { label:'Dinero',      icon:'fa-money-bill-wave' }
+      dinero:       { label:'Dinero',       icon:'fa-money-bill-wave' },
+      experiencias: { label:'Experiencias', icon:'fa-champagne-glasses' },
+      electronica:  { label:'Electrónica',  icon:'fa-laptop' },
+      viaje:        { label:'Viaje',        icon:'fa-plane' }
     };
 
+    /* ===== Catálogo 2027 (documento "MALAVE Recompensas 2027", versión 3) =====
+       18 premios. Acá van SOLO los datos que ven los agentes (nombre, categoría,
+       puntos y texto de la tarjeta): esta página la puede abrir cualquiera del
+       equipo, así que los presupuestos internos NO se escriben acá. Se cargan a
+       mano en "Editar catálogo" y se guardan aparte (recompensasCostos), donde
+       solo entra la Dirección.
+       - id: identificador fijo. Cargar el plan dos veces no duplica nada.
+       - busca: para reconocer un premio que ya estaba cargado con otro id (el
+         efectivo de $5.000, el iPhone y Río): ese se actualiza, no se repite. */
+    const PLAN_2027 = [
+      { id:'r2027-cena-dos', busca:/cena/i, nombre:'Cena para dos', categoria:'experiencias', costoPuntos:15,
+        descripcion:'Disfrutá una salida gastronómica para dos personas.' },
+      { id:'r2027-efectivo-5000', busca:/efectivo.*5[.\s]?000|5[.\s]?000.*efectivo/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
+        descripcion:'Canjeá tus puntos por $5.000 (pesos uruguayos) en efectivo.' },
+      { id:'r2027-relax-day-radisson', busca:/relax|radisson|\bspa\b/i, nombre:'Relax Day para dos – Radisson', categoria:'experiencias', costoPuntos:30,
+        descripcion:'Disfrutá un masaje relax de 30 minutos o dermopulido e hidratación de 50 minutos, y acceso a piscina, hidromasaje, gimnasio, sauna y solárium. Sujeto a confirmación. Tratamientos solo para mayores de 18 años.' },
+      { id:'r2027-efectivo-10000', busca:/efectivo.*10[.\s]?000|10[.\s]?000.*efectivo/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
+        descripcion:'Canjeá tus puntos por $10.000 (pesos uruguayos) en efectivo.' },
+      { id:'r2027-airpods-pro-3', busca:/airpods/i, nombre:'AirPods Pro 3', categoria:'electronica', costoPuntos:85,
+        descripcion:'Disfrutá tu música con sonido envolvente y cancelación activa de ruido.' },
+      { id:'r2027-punta-del-este', busca:/punta del este/i, nombre:'Punta del Este para dos', categoria:'viaje', costoPuntos:95,
+        descripcion:'Disfrutá un fin de semana para dos personas con hospedaje incluido.' },
+      { id:'r2027-efectivo-20000', busca:/efectivo.*20[.\s]?000|20[.\s]?000.*efectivo/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
+        descripcion:'Canjeá tus puntos por $20.000 (pesos uruguayos) en efectivo.' },
+      { id:'r2027-buenos-aires', busca:/buenos aires/i, nombre:'Buenos Aires para dos', categoria:'viaje', costoPuntos:125,
+        descripcion:'Descubrí la capital argentina con una escapada para dos de 4 días y 3 noches, con transporte y hospedaje.' },
+      { id:'r2027-apple-watch-11', busca:/apple watch/i, nombre:'Apple Watch Series 11', categoria:'electronica', costoPuntos:135,
+        descripcion:'Llevá tu actividad y conectividad a otro nivel con un Apple Watch Series 11.' },
+      { id:'r2027-ps5-slim-digital', busca:/playstation|ps5/i, nombre:'PlayStation 5 Slim Digital', categoria:'electronica', costoPuntos:230,
+        descripcion:'Viví una nueva experiencia de entretenimiento con una consola PS5 Slim Digital.' },
+      { id:'r2027-santiago-de-chile', busca:/santiago/i, nombre:'Santiago de Chile', categoria:'viaje', costoPuntos:250,
+        descripcion:'Descubrí la capital chilena. Viaje para dos con vuelos y hospedaje incluidos.' },
+      { id:'r2027-la-serena', busca:/serena/i, nombre:'La Serena, Chile', categoria:'viaje', costoPuntos:280,
+        descripcion:'Disfrutá la costa chilena y sus playas. Viaje para dos con vuelos y hospedaje.' },
+      { id:'r2027-puerto-montt-varas', busca:/puerto (montt|varas)/i, nombre:'Puerto Montt y Puerto Varas', categoria:'viaje', costoPuntos:320,
+        descripcion:'Viví una experiencia entre lagos y paisajes del sur de Chile. Viaje para dos con vuelos y hospedaje.' },
+      { id:'r2027-iphone-17-pro', busca:/iphone/i, nombre:'iPhone 17 Pro 256 GB', categoria:'electronica', costoPuntos:325,
+        descripcion:'Canjeá tus puntos por un iPhone 17 Pro de 256 GB. Color sujeto a disponibilidad.' },
+      { id:'r2027-san-pedro-atacama', busca:/atacama/i, nombre:'San Pedro de Atacama', categoria:'viaje', costoPuntos:350,
+        descripcion:'Descubrí el desierto chileno. Viaje para dos con vuelos y hospedaje, llegando por Calama.' },
+      { id:'r2027-rio-de-janeiro', busca:/\br[ií]o\b|janeiro/i, nombre:'Río de Janeiro, Brasil', categoria:'viaje', costoPuntos:350,
+        descripcion:'Disfrutá Brasil en una escapada para dos, con vuelos y hospedaje incluidos.' },
+      { id:'r2027-macbook-air', busca:/macbook/i, nombre:'MacBook Air M4/M5', categoria:'electronica', costoPuntos:350,
+        descripcion:'Potenciá tu productividad con una MacBook Air. Configuración y generación sujetas a aprobación y disponibilidad.' },
+      { id:'r2027-cancun', busca:/canc[uú]n/i, nombre:'Cancún para dos', categoria:'viaje', costoPuntos:600,
+        descripcion:'Viví una experiencia en el Caribe para dos personas, con vuelos y hospedaje. Modalidad y duración a confirmar.' }
+    ];
+    // Condiciones generales que ven los agentes debajo del catálogo.
+    const CONDICIONES = [
+      'Viajes a Chile y a Río de Janeiro: para dos personas, vuelos ida y vuelta desde Montevideo en clase económica y 7 noches en habitación doble. Buenos Aires: 3 noches, transporte a definir. Punta del Este: fin de semana (2 noches). Cancún: duración y régimen a confirmar.',
+      'Las fechas se coordinan con MALAVE y dependen de la disponibilidad. Los viajes no incluyen comidas, excursiones ni gastos personales, salvo que se indique.',
+      'Tecnología: equipos nuevos y con garantía. Se compran una vez aprobado el canje; modelo, color y configuración sujetos a disponibilidad.',
+      'El efectivo es un importe fijo en pesos uruguayos.',
+      'Todos los canjes quedan sujetos a la aprobación de la Dirección. Los puntos son para canjear premios: no se cambian por dinero fuera del catálogo.'
+    ];
+
     let curUser=null, curProfile={}, isAdmin=false;
-    let cfg = { puntosPor100:1, valorPunto:0.05, dolarPesos:40 };
+    let cfg = { puntosPor100:1, valorPunto:0, dolarPesos:40 };
     let cierresConf=[];   // {agenteUid, agenteNombre, precio, moneda} — también la parte de cada compañero en los cierres en equipo
     let ajustesPts={};    // uid -> puntos que sumó o restó la Dirección (ajustes con motivo)
     let agentesCom={};    // uid -> {sale, rent} (% de comisión del agente)
-    let catalogo=[];      // recompensas
+    let catalogo=[];      // recompensas (todas; los agentes solo ven las disponibles)
+    let costos={};        // id -> {moneda, presupuesto}: SOLO Dirección (recompensasCostos)
+    let ordenCat='puntos';// catálogo ordenado por 'puntos' o por 'categoria'
+    const visible = r => r.activo !== false;
+    const catalogoVisible = () => isAdmin ? catalogo : catalogo.filter(visible);
     let canjes=[];        // mis canjes (o todos si admin)
     let tab='catalogo';
     let editId=null;      // edición de recompensa (admin)
@@ -481,6 +565,7 @@
         ajustesPts = {};
         if(aj) aj.forEach(d=>{ const a = d.data()||{}; if(a.agenteUid && Number(a.puntos)) ajustesPts[a.agenteUid] = (ajustesPts[a.agenteUid]||0) + Number(a.puntos); });
         canjes = cs.docs.map(d=>Object.assign({ id:d.id }, d.data()));
+        if(isAdmin) await cargarCostos();
         pintarTodo();
         show('content');
       }catch(e){
@@ -488,6 +573,11 @@
         show('content');
         document.getElementById('panel').innerHTML = '<div class="vacio" style="color:var(--danger)"><i class="fas fa-triangle-exclamation"></i>No se pudieron cargar las recompensas. '+esc(e.message||e)+'</div>';
       }
+    }
+    async function cargarCostos(){
+      costos = {};
+      try{ const q = await db.collection('recompensasCostos').get(); q.forEach(d=>{ costos[d.id] = d.data()||{}; }); }
+      catch(e){ console.warn('costos', e && e.message); }
     }
     function pintarTodo(){ renderTabs(); renderSaldo(); renderHowto(); renderPanel(); }
 
@@ -504,13 +594,13 @@
     function renderSaldo(){
       const s = saldo(curUser.uid);
       document.getElementById('sPts').textContent = nf(s);
-      const val = s * (Number(cfg.valorPunto)||0);
-      document.getElementById('sSub').innerHTML = '<span>Ganados: <b>'+nf(puntosGanados(curUser.uid))+'</b></span><span>Canjeados: <b>'+nf(puntosGastados(curUser.uid))+'</b></span>' + (val>0?'<span>Valen cerca de <b>US$ '+nf(val)+'</b></span>':'');
+      // Sin equivalencia en dólares: los puntos son para canjear premios, no dinero.
+      document.getElementById('sSub').innerHTML = '<span>Ganados: <b>'+nf(puntosGanados(curUser.uid))+'</b></span><span>Canjeados: <b>'+nf(puntosGastados(curUser.uid))+'</b></span>';
       // La próxima recompensa: la más barata que todavía no alcanza (y que se puede pedir).
       const el = document.getElementById('proxima');
-      const posibles = catalogo.map(r=>({ r, e: estadoRecompensa(r, s) })).filter(x=>!x.e.stockOut && !x.e.limiteAlcanzado);
+      const posibles = catalogo.filter(visible).map(r=>({ r, e: estadoRecompensa(r, s) })).filter(x=>!x.e.stockOut && !x.e.limiteAlcanzado);
       const alcanzan = posibles.filter(x=>!x.e.noPlata), sig = posibles.filter(x=>x.e.noPlata).sort((a,b)=>a.e.costo-b.e.costo)[0];
-      if(!catalogo.length){ el.innerHTML = '<span class="proxima-l">Catálogo</span><span class="proxima-n">Todavía no hay recompensas cargadas</span>'; return; }
+      if(!catalogo.filter(visible).length){ el.innerHTML = '<span class="proxima-l">Catálogo</span><span class="proxima-n">Todavía no hay recompensas cargadas</span>'; return; }
       if(sig){
         const pct = sig.e.costo > 0 ? Math.min(100, Math.max(0, s) / sig.e.costo * 100) : 0;
         el.innerHTML = '<span class="proxima-l">Próxima recompensa</span><span class="proxima-n">'+esc(sig.r.nombre||'Recompensa')+'</span>'
@@ -617,11 +707,28 @@
     }
     document.getElementById('visor').addEventListener('click', e=>{ if(e.target.id==='visor') cerrarVisor(); });
     // ---------- Catálogo (asesor) ----------
+    function setOrdenCat(o){ ordenCat=o; renderCatalogo(); }
     function renderCatalogo(){
       const p = document.getElementById('panel');
-      if(!catalogo.length){ p.innerHTML='<div class="vacio"><i class="fas fa-gift"></i>Todavía no hay recompensas cargadas.'+(isAdmin?' Sumá la primera en "Editar catálogo".':'')+'</div>'; return; }
+      const lista = catalogoVisible();
+      if(!lista.length){ p.innerHTML='<div class="vacio"><i class="fas fa-gift"></i>Todavía no hay recompensas cargadas.'+(isAdmin?' Sumá la primera en "Editar catálogo".':'')+'</div>'; return; }
       const s = saldo(curUser.uid);
-      p.innerHTML = '<div class="grid">' + catalogo.map(r=>{
+      const barra = '<div class="cat-bar"><div class="seg" role="group" aria-label="Ordenar el catálogo"><span class="seg-l">Ordenar por</span>'
+        + [['puntos','Puntos'],['categoria','Categoría']].map(o=>'<button type="button" aria-pressed="'+(ordenCat===o[0])+'" onclick="setOrdenCat(\''+o[0]+'\')">'+o[1]+'</button>').join('')
+        + '</div></div>';
+      let cuerpo;
+      if(ordenCat==='categoria'){
+        cuerpo = Object.keys(CATS).map(k=>{
+          const de = lista.filter(r=>(CATS[r.categoria]?r.categoria:'electronica')===k);
+          return de.length ? '<h2 class="cat-sec"><i class="fas '+CATS[k].icon+'"></i>'+CATS[k].label+'</h2>' + tarjetas(de, s) : '';
+        }).join('');
+      } else cuerpo = tarjetas(lista, s);
+      const cond = '<details class="condiciones"><summary><i class="fas fa-circle-info" style="color:var(--gold);margin-right:6px"></i>Condiciones de los premios</summary><ul>'
+        + CONDICIONES.map(c=>'<li>'+esc(c)+'</li>').join('') + '</ul></details>';
+      p.innerHTML = barra + cuerpo + cond;
+    }
+    function tarjetas(lista, s){
+      return '<div class="grid">' + lista.map(r=>{
         const cat = CATS[r.categoria] ? r.categoria : 'electronica';
         const e = estadoRecompensa(r, s);
         const dis = e.stockOut || e.noPlata || e.limiteAlcanzado;
@@ -634,7 +741,7 @@
           + mediaRecompensa(r, cat)
           + '<div class="rc-body">'
           +   '<span class="rc-catl"><i class="fas '+CATS[cat].icon+'"></i> '+CATS[cat].label+'</span>'
-          +   '<h3>'+esc(r.nombre||'Recompensa')+'</h3>'
+          +   '<h3>'+esc(r.nombre||'Recompensa')+(visible(r)?'':'<span class="tag-off">Oculta para los agentes</span>')+'</h3>'
           +   (r.descripcion ? '<div class="rc-desc clamp" id="rdesc-'+esc(r.id)+'">'+esc(r.descripcion)+'</div>' : '')
           +   (largo ? '<button type="button" class="leer" onclick="toggleDesc(\''+esc(r.id)+'\',this)">Leer más</button>' : '')
           +   '<div class="rc-pie">'
@@ -649,6 +756,7 @@
 
     async function canjear(id){
       const r = catalogo.find(x=>x.id===id); if(!r) return;
+      if(!visible(r)){ toast('Esa recompensa no está disponible ahora.', true); return; }
       if(saldo(curUser.uid) < (Number(r.costoPuntos)||0)){ toast('No te alcanzan los puntos.', true); return; }
       if(r.stock!=null && Number(r.stock)<=0){ toast('Esa recompensa no tiene stock.', true); return; }
       const _mv = canjes.filter(c=>c.recompensaId===r.id && c.agenteUid===curUser.uid && c.status!=='rechazado').length;
@@ -739,11 +847,113 @@
       }catch(e){ console.warn('setCanje',e); toast('No se pudo actualizar: '+(e.message||e), true); }
     }
 
+    // ---------- ADMIN: catálogo 2027 ----------
+    /* A qué recompensa ya cargada corresponde cada premio del plan. Primero por id
+       fijo (si el plan ya se cargó antes), después por nombre. Una recompensa ya
+       cargada se usa una sola vez. */
+    function emparejarPlan(){
+      const usados = new Set();
+      return PLAN_2027.map(pl=>{
+        let r = catalogo.find(x=>x.id===pl.id);
+        if(!r) r = catalogo.find(x=>!usados.has(x.id) && !PLAN_2027.some(o=>o.id===x.id) && pl.busca.test(String(x.nombre||'')));
+        if(r) usados.add(r.id);
+        return { pl, r };
+      });
+    }
+    // Recompensas cargadas que no son ninguno de los 18 premios del plan.
+    function fueraDelPlan(){
+      const ids = new Set(emparejarPlan().filter(x=>x.r).map(x=>x.r.id));
+      return catalogo.filter(r=>!ids.has(r.id));
+    }
+    function cambiosPlan(){
+      return emparejarPlan().filter(({pl, r})=>!r || Number(r.costoPuntos)!==pl.costoPuntos || r.nombre!==pl.nombre || r.categoria!==pl.categoria || (r.descripcion||'')!==pl.descripcion);
+    }
+    /* Agentes a los que el precio nuevo los deja sin poder canjear algo que hoy sí
+       les alcanza. No se convierte nada solo: la Dirección decide qué hacer. */
+    function afectadosPorSuba(){
+      const agentes = {};
+      cierresConf.forEach(c=>{ if(c.agenteUid && !agentes[c.agenteUid]) agentes[c.agenteUid] = c.agenteNombre || 'Agente'; });
+      Object.keys(ajustesPts).forEach(u=>{ if(!agentes[u]) agentes[u] = (canjes.find(c=>c.agenteUid===u)||{}).agenteNombre || 'Agente'; });
+      const out = [];
+      emparejarPlan().forEach(({pl, r})=>{
+        if(!r || !visible(r)) return;
+        const antes = Number(r.costoPuntos)||0;
+        if(pl.costoPuntos <= antes) return;
+        Object.keys(agentes).forEach(uid=>{
+          const s = saldo(uid);
+          if(s >= antes && s < pl.costoPuntos) out.push({ nombre: agentes[uid], premio: r.nombre || pl.nombre, antes, ahora: pl.costoPuntos, saldo: s });
+        });
+      });
+      return out;
+    }
+    function panelPlan2027(){
+      const em = emparejarPlan(), cambios = cambiosPlan();
+      if(!cambios.length){
+        return '<section class="caja"><h2>Catálogo 2027</h2><p class="sub" style="margin-bottom:0"><i class="fas fa-circle-check" style="color:var(--ok)"></i> Los 18 premios del plan 2027 ya están cargados con sus puntos y textos.</p></section>';
+      }
+      const nuevos = em.filter(x=>!x.r).length, actualiza = cambios.length - nuevos;
+      const fil = em.map(({pl, r})=>{
+        const antes = r ? Number(r.costoPuntos)||0 : null;
+        const que = !r ? 'Nuevo' : (antes!==pl.costoPuntos ? 'Cambia de puntos' : ((r.nombre!==pl.nombre || r.categoria!==pl.categoria || (r.descripcion||'')!==pl.descripcion) ? 'Actualiza el texto' : 'Sin cambios'));
+        return '<tr><td>'+esc(pl.nombre)+(r && r.nombre!==pl.nombre ? '<br><small style="color:var(--soft)">hoy: '+esc(r.nombre||'')+'</small>' : '')+'</td><td>'+CATS[pl.categoria].label+'</td>'
+          + '<td class="n">'+(antes==null?'—':nf(antes))+'</td><td class="n'+(antes!==pl.costoPuntos?' cambia':'')+'">'+nf(pl.costoPuntos)+'</td><td>'+que+'</td></tr>';
+      }).join('');
+      const af = afectadosPorSuba();
+      const avisoAf = af.length
+        ? '<div class="nota"><b>Antes de aplicar, decidí la transición.</b> Con el precio nuevo, estos agentes dejan de llegar a un premio al que hoy sí llegan: '
+          + af.map(a=>esc(a.nombre)+' ('+esc(a.premio)+': tiene '+nf(a.saldo)+', pasa de '+nf(a.antes)+' a '+nf(a.ahora)+')').join('; ')
+          + '. La página no convierte nada sola: si querés respetarles el precio anterior, podés esperar a que lo canjeen o darles un ajuste de puntos desde su ficha.</div>'
+        : '<div class="nota">Ningún agente pierde un premio al que hoy le alcanzan los puntos con el cambio de precios.</div>';
+      return '<section class="caja"><h2>Catálogo 2027</h2>'
+        + '<p class="sub">Carga los 18 premios del plan 2027: '+nuevos+' nuevos y '+actualiza+' que ya estaban y se actualizan (no se duplican). Revisá la lista antes de aplicarla.</p>'
+        + '<div class="nota"><b>Qué no cambia:</b> los puntos ganados, el saldo de cada agente y los canjes ya pedidos (cada uno conserva los puntos con que se pidió). El stock y el límite por agente de los premios que ya estaban quedan como están. '
+        + 'Si un premio cambia de puntos y tenía imagen, la imagen se saca del catálogo (seguro tiene el precio viejo) y queda guardada como anterior: subí el flyer nuevo desde Editar.</div>'
+        + avisoAf
+        + '<div class="plan-scroll"><table class="plan-tabla"><thead><tr><th>Premio</th><th>Categoría</th><th class="n">Puntos hoy</th><th class="n">Puntos 2027</th><th></th></tr></thead><tbody>'+fil+'</tbody></table></div>'
+        + (function(){ const fx = fueraDelPlan().filter(visible); return fx.length
+            ? '<div class="nota"><b>Están en el catálogo y no en el plan 2027:</b> '+fx.map(r=>esc(r.nombre||'Recompensa')+' ('+pts(r.costoPuntos)+')').join(', ')+'. Si no van más, marcá la casilla de abajo: quedan ocultas (no se borran) y las podés volver a mostrar desde Editar.</div>'
+              + '<label class="campo-check"><input type="checkbox" id="planOcultarViejas"> Ocultar a los agentes las que no están en el plan 2027</label>'
+            : ''; })()
+        + '<label class="campo-check"><input type="checkbox" id="planOcultos"> Cargar los premios nuevos ocultos, para revisarlos antes de mostrarlos a los agentes</label>'
+        + '<div class="acciones" style="margin-top:12px"><button type="button" class="btn btn-oro" id="btnPlan" onclick="aplicarPlan2027()"><i class="fas fa-wand-magic-sparkles"></i> Aplicar catálogo 2027</button></div>'
+        + '</section>';
+    }
+    async function aplicarPlan2027(){
+      const ocultos = !!(document.getElementById('planOcultos')||{}).checked;
+      const ocultarViejas = !!(document.getElementById('planOcultarViejas')||{}).checked;
+      const cambios = cambiosPlan();
+      if(!cambios.length){ toast('El catálogo 2027 ya está cargado.'); return; }
+      const ok = await confirmar('¿Aplicar el catálogo 2027?', 'Se actualizan o agregan '+cambios.length+' premios. Los saldos y los canjes ya pedidos no cambian.', { si:'Aplicar', icono:'fa-wand-magic-sparkles' });
+      if(!ok) return;
+      const b = document.getElementById('btnPlan'); if(b) b.disabled = true;
+      try{
+        const batch = db.batch();
+        cambios.forEach(({pl, r})=>{
+          const base = { nombre: pl.nombre, categoria: pl.categoria, costoPuntos: pl.costoPuntos, descripcion: pl.descripcion, plan: '2027' };
+          if(r){
+            const upd = Object.assign({}, base);
+            if(Number(r.costoPuntos)!==pl.costoPuntos && imgOk(r.imagen)){ upd.imagen = ''; upd.imagenAnterior = r.imagen; }
+            batch.set(db.collection('recompensas').doc(r.id), upd, { merge:true });
+          } else {
+            batch.set(db.collection('recompensas').doc(pl.id), Object.assign(base, { stock:null, limitePorAgente:null, imagen:'', activo: !ocultos }), { merge:true });
+          }
+        });
+        if(ocultarViejas) fueraDelPlan().filter(visible).forEach(r=>batch.update(db.collection('recompensas').doc(r.id), { activo:false }));
+        // Se deja de mostrar "tus puntos valen cerca de US$…" en toda la app.
+        batch.set(db.collection('config').doc('recompensas'), { valorPunto: 0 }, { merge:true });
+        await batch.commit();
+        cfg.valorPunto = 0;
+        toast('Catálogo 2027 aplicado.');
+        await recargarCatalogo();
+      }catch(e){ console.warn('plan 2027', e); toast('No se pudo aplicar: '+(e.message||e), true); if(b) b.disabled = false; }
+    }
+
     // ---------- ADMIN: gestionar catálogo ----------
     function renderGestionCatalogo(){
       const p = document.getElementById('panel');
       const ed = editId ? catalogo.find(r=>r.id===editId) : null;
-      let html = '<section class="caja"><h2>'+(ed?'Editar recompensa':'Agregar recompensa')+'</h2><p class="sub">'+(ed?'Los cambios se ven enseguida en el catálogo de los agentes.':'Aparece en el catálogo de todos los agentes.')+'</p>'
+      const cs = (ed && costos[ed.id]) || {};
+      let html = (ed ? '' : panelPlan2027()) + '<section class="caja"><h2>'+(ed?'Editar recompensa':'Agregar recompensa')+'</h2><p class="sub">'+(ed?'Los cambios se ven enseguida en el catálogo de los agentes.':'Aparece en el catálogo de todos los agentes.')+'</p>'
         + '<div class="campos">'
         +   '<div class="campo ancho"><label for="fNombre">Nombre</label><input id="fNombre" value="'+esc(ed?ed.nombre:'')+'" placeholder="Ej: Smart TV 50 pulgadas"></div>'
         +   '<div class="campo"><label for="fCat">Categoría</label><select id="fCat">'+Object.keys(CATS).map(k=>'<option value="'+k+'"'+(ed&&ed.categoria===k?' selected':'')+'>'+CATS[k].label+'</option>').join('')+'</select></div>'
@@ -751,6 +961,9 @@
         +   '<div class="campo ancho"><label for="fDesc">Descripción</label><textarea id="fDesc" rows="3" placeholder="Detalle de la recompensa">'+esc(ed?ed.descripcion:'')+'</textarea></div>'
         +   '<div class="campo"><label for="fStock">Stock total <small>(vacío = sin límite)</small></label><input id="fStock" type="number" min="0" inputmode="numeric" value="'+(ed&&ed.stock!=null?esc(ed.stock):'')+'"></div>'
         +   '<div class="campo"><label for="fLimite">Límite por agente <small>(vacío = sin límite)</small></label><input id="fLimite" type="number" min="1" inputmode="numeric" placeholder="Ej: 1 = una vez por agente" value="'+(ed&&ed.limitePorAgente!=null?esc(ed.limitePorAgente):'')+'"></div>'
+        +   '<div class="campo"><label for="fMoneda">Presupuesto interno: moneda <small>(solo lo ve la Dirección)</small></label><select id="fMoneda">'+['USD','UYU'].map(m=>'<option'+((cs.moneda||'USD')===m?' selected':'')+'>'+m+'</option>').join('')+'</select></div>'
+        +   '<div class="campo"><label for="fPresu">Presupuesto interno: tope <small>(solo lo ve la Dirección)</small></label><input id="fPresu" type="number" min="0" step="1" inputmode="numeric" placeholder="Ej: 1950" value="'+(cs.presupuesto!=null?esc(cs.presupuesto):'')+'"></div>'
+        +   '<div class="campo ancho"><label class="campo-check"><input type="checkbox" id="fActivo"'+((!ed || visible(ed))?' checked':'')+'> Disponible: los agentes la ven en el catálogo y la pueden canjear</label></div>'
         +   '<div class="campo ancho"><label for="fImgFile">Imagen</label>'
         +     '<div class="foto-prev" id="fImgPreview"'+((ed&&imgOk(ed.imagen))?'':' hidden')+'>'+((ed&&imgOk(ed.imagen))?'<img src="'+esc(ed.imagen)+'" alt="">':'')+'</div>'
         +     '<input type="file" accept="image/*" id="fImgFile" onchange="subirImagenRecompensa(this)" style="margin-bottom:8px">'
@@ -768,8 +981,9 @@
         const cat = CATS[r.categoria] ? r.categoria : 'electronica';
         return '<div class="item">'
           + (imgOk(r.imagen) ? '<img class="item-img" src="'+esc(r.imagen)+'" alt="" loading="lazy" onerror="fotoRotaLista(this,\''+cat+'\')">' : '<span class="item-ic c-'+cat+'"><i class="fas '+CATS[cat].icon+'"></i></span>')
-          + '<div class="item-tx"><div class="item-t">'+esc(r.nombre||'')+'</div>'
-          +   '<div class="item-m">'+CATS[cat].label+' · '+pts(r.costoPuntos)+(r.stock!=null?(' · stock '+nf(r.stock)):'')+(r.limitePorAgente?(' · máx. '+esc(r.limitePorAgente)+' por agente'):'')+'</div></div>'
+          + '<div class="item-tx"><div class="item-t">'+esc(r.nombre||'')+(visible(r)?'':'<span class="tag-off">Oculta</span>')+'</div>'
+          +   '<div class="item-m">'+CATS[cat].label+' · '+pts(r.costoPuntos)+(r.stock!=null?(' · stock '+nf(r.stock)):'')+(r.limitePorAgente?(' · máx. '+esc(r.limitePorAgente)+' por agente'):'')
+          +   (costos[r.id] && costos[r.id].presupuesto!=null ? ' · tope '+esc(costos[r.id].moneda||'USD')+' '+nf(costos[r.id].presupuesto) : '')+'</div></div>'
           + '<div class="item-acc"><button type="button" class="btn btn-borde btn-sm" onclick="editar(\''+esc(r.id)+'\')"><i class="fas fa-pen"></i> Editar</button>'
           + '<button type="button" class="btn btn-no btn-sm" onclick="borrarRecompensa(\''+esc(r.id)+'\')" aria-label="Borrar '+esc(r.nombre||'')+'"><i class="fas fa-trash"></i></button></div>'
           + '</div>';
@@ -832,13 +1046,24 @@
       const limRaw=document.getElementById('fLimite').value;
       const limitePorAgente = limRaw==='' ? null : (parseInt(limRaw)||null);
       const imagen=document.getElementById('fImg').value.trim();
+      const activo=document.getElementById('fActivo').checked;
+      const moneda=document.getElementById('fMoneda').value==='UYU'?'UYU':'USD';
+      const presuRaw=document.getElementById('fPresu').value;
+      const presupuesto = presuRaw==='' ? null : (parseFloat(presuRaw)||0);
       if(!nombre){ toast('Poné un nombre.', true); return; }
       if(costoPuntos<=0){ toast('El costo en puntos tiene que ser mayor a 0.', true); return; }
-      const data={ nombre, categoria, costoPuntos, descripcion, stock, limitePorAgente, imagen, activo:true };
+      const data={ nombre, categoria, costoPuntos, descripcion, stock, limitePorAgente, imagen, activo };
       const b = document.getElementById('btnGuardarRec'); if(b) b.disabled = true;
       try{
+        let id = editId;
         if(editId){ await db.collection('recompensas').doc(editId).set(data, { merge:true }); toast('Recompensa actualizada.'); }
-        else{ await db.collection('recompensas').add(data); toast('Recompensa agregada.'); }
+        else{ id = (await db.collection('recompensas').add(data)).id; toast('Recompensa agregada.'); }
+        // El presupuesto va aparte, en una colección que solo lee la Dirección.
+        const c0 = costos[id] || {};
+        if(presupuesto!==(c0.presupuesto!=null?Number(c0.presupuesto):null) || (presupuesto!=null && moneda!==(c0.moneda||'USD'))){
+          try{ await db.collection('recompensasCostos').doc(id).set({ moneda, presupuesto }, { merge:true }); costos[id] = { moneda, presupuesto }; }
+          catch(e){ console.warn('costo', e); toast('La recompensa se guardó, pero el presupuesto no: '+(e.message||e), true); }
+        }
         editId=null; await recargarCatalogo();
       }catch(e){ console.warn('guardarRecompensa',e); toast('No se pudo guardar: '+(e.message||e), true); if(b) b.disabled = false; }
     }
@@ -880,7 +1105,7 @@
         + '<div class="campos">'
         +   '<div class="campo"><label for="cP100">Puntos por cada US$100 de comisión</label><input id="cP100" type="number" min="0" step="0.1" value="'+esc(cfg.puntosPor100)+'"></div>'
         +   '<div class="campo"><label for="cDolar">Cotización del dólar (para cierres en pesos)</label><input id="cDolar" type="number" min="1" value="'+esc(cfg.dolarPesos)+'"></div>'
-        +   '<div class="campo"><label for="cVal">Valor aproximado de 1 punto (US$) <small>solo para mostrar</small></label><input id="cVal" type="number" min="0" step="0.01" value="'+esc(cfg.valorPunto)+'"></div>'
+        +   '<div class="campo"><label for="cVal">Equivalencia en dólares de 1 punto <small>dejalo en 0: los puntos son para canjear premios, no dinero. Si ponés un valor, Mis Finanzas y Ganancias muestran "≈ US$"</small></label><input id="cVal" type="number" min="0" step="0.01" value="'+esc(cfg.valorPunto||0)+'"></div>'
         + '</div>'
         + '<div class="acciones"><button type="button" class="btn btn-oro" onclick="guardarConfig()"><i class="fas fa-floppy-disk"></i> Guardar configuración</button></div>'
         + '</section>';
