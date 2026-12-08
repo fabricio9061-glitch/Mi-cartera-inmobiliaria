@@ -410,17 +410,17 @@
     const PLAN_2027 = [
       { id:'r2027-cena-dos', busca:/cena/i, nombre:'Cena para dos', categoria:'experiencias', costoPuntos:15,
         descripcion:'Disfrutá una salida gastronómica para dos personas.' },
-      { id:'r2027-efectivo-5000', busca:/(^|[^\d])5\D{0,2}000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
+      { id:'r2027-efectivo-5000', limitePorAgente:1, busca:/(^|[^\d])5\D{0,2}000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
         descripcion:'Canjeá tus puntos por $5.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-relax-day-radisson', busca:/relax|radisson|\bspa\b/i, nombre:'Relax Day para dos – Radisson', categoria:'experiencias', costoPuntos:30,
         descripcion:'Disfrutá un masaje relax de 30 minutos o dermopulido e hidratación de 50 minutos, y acceso a piscina, hidromasaje, gimnasio, sauna y solárium. Sujeto a confirmación. Tratamientos solo para mayores de 18 años.' },
-      { id:'r2027-efectivo-10000', busca:/(^|[^\d])10\D{0,2}000(?![\d])/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
+      { id:'r2027-efectivo-10000', limitePorAgente:1, busca:/(^|[^\d])10\D{0,2}000(?![\d])/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
         descripcion:'Canjeá tus puntos por $10.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-airpods-pro-3', busca:/airpods/i, nombre:'AirPods Pro 3', categoria:'electronica', costoPuntos:85,
         descripcion:'Disfrutá tu música con sonido envolvente y cancelación activa de ruido.' },
       { id:'r2027-punta-del-este', busca:/punta del este/i, nombre:'Punta del Este para dos', categoria:'viaje', costoPuntos:95,
         descripcion:'Disfrutá un fin de semana para dos personas con hospedaje incluido.' },
-      { id:'r2027-efectivo-20000', busca:/(^|[^\d])20\D{0,2}000(?![\d])/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
+      { id:'r2027-efectivo-20000', limitePorAgente:1, busca:/(^|[^\d])20\D{0,2}000(?![\d])/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
         descripcion:'Canjeá tus puntos por $20.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-buenos-aires', busca:/buenos aires/i, nombre:'Buenos Aires para dos', categoria:'viaje', costoPuntos:125,
         descripcion:'Descubrí la capital argentina con una escapada para dos de 4 días y 3 noches, con transporte y hospedaje.' },
@@ -590,10 +590,24 @@
           if(dup.length){
             try{
               const bt = db.batch();
-              dup.forEach(r=>{ bt.update(db.collection('recompensas').doc(r.id), { activo:false, reemplazadaPor2027:true }); r.activo = false; });
+              dup.forEach(r=>{ bt.update(db.collection('recompensas').doc(r.id), { activo:false, reemplazadaPor2027:true }); r.activo = false; r.reemplazadaPor2027 = true; });
               await bt.commit();
             }catch(e){ console.warn('duplicados 2027', e); }
           }
+        }
+        // Decisión de Anibal (dic 2026): el efectivo se canjea UNA vez por agente.
+        // Se aplica una sola vez (config/recompensas.efectivoUnoPorAgente) para no
+        // pisar lo que la Dirección cambie después desde Editar.
+        if(isAdmin && cfg.plan2027Aplicado && !cfg.efectivoUnoPorAgente){
+          try{
+            const bt = db.batch();
+            PLAN_2027.filter(pl=>pl.limitePorAgente).forEach(pl=>{
+              const r = catalogo.find(x=>x.id===pl.id);
+              if(r){ bt.update(db.collection('recompensas').doc(r.id), { limitePorAgente: pl.limitePorAgente }); r.limitePorAgente = pl.limitePorAgente; }
+            });
+            bt.set(db.collection('config').doc('recompensas'), { efectivoUnoPorAgente: true }, { merge:true });
+            await bt.commit(); cfg.efectivoUnoPorAgente = true;
+          }catch(e){ console.warn('limite efectivo', e); }
         }
         // Premios del plan 2027 sin imagen: se les pone su flyer (no pisa una imagen que ya tenga).
         if(isAdmin){
@@ -622,9 +636,22 @@
     function pintarTodo(){ renderTabs(); renderSaldo(); renderHowto(); renderPanel(); }
 
     // Lo que se puede canjear ahora y la próxima recompensa a la que se llega.
+    /* Cuántas veces canjeó un agente esta recompensa. Para un premio del plan 2027
+       también cuentan los canjes de la tarjeta vieja que reemplazó (ej. los de
+       "Canjeá 10 Puntos por $5.000 UYU" cuentan para "Efectivo $5.000"). */
+    function idsMismoPremio(r){
+      const ids = [r.id];
+      const pl = PLAN_2027.find(x=>x.id===r.id);
+      if(pl) catalogo.forEach(o=>{ if(o.id!==r.id && o.reemplazadaPor2027 && pl.busca.test(String(o.nombre||''))) ids.push(o.id); });
+      return ids;
+    }
+    function vecesCanjeado(r, uid){
+      const ids = idsMismoPremio(r);
+      return canjes.filter(c=>ids.includes(c.recompensaId) && c.agenteUid===uid && c.status!=='rechazado').length;
+    }
     function estadoRecompensa(r, s){
       const stockOut = (r.stock!=null && Number(r.stock)<=0);
-      const misVeces = canjes.filter(c=>c.recompensaId===r.id && c.agenteUid===curUser.uid && c.status!=='rechazado').length;
+      const misVeces = vecesCanjeado(r, curUser.uid);
       const limite = (r.limitePorAgente!=null && Number(r.limitePorAgente)>0) ? Number(r.limitePorAgente) : null;
       const limiteAlcanzado = limite!=null && misVeces >= limite;
       const costo = Number(r.costoPuntos)||0;
@@ -802,7 +829,7 @@
       if(!visible(r)){ toast('Esa recompensa no está disponible ahora.', true); return; }
       if(saldo(curUser.uid) < (Number(r.costoPuntos)||0)){ toast('No te alcanzan los puntos.', true); return; }
       if(r.stock!=null && Number(r.stock)<=0){ toast('Esa recompensa no tiene stock.', true); return; }
-      const _mv = canjes.filter(c=>c.recompensaId===r.id && c.agenteUid===curUser.uid && c.status!=='rechazado').length;
+      const _mv = vecesCanjeado(r, curUser.uid);
       const _lim = (r.limitePorAgente!=null && Number(r.limitePorAgente)>0) ? Number(r.limitePorAgente) : null;
       if(_lim!=null && _mv >= _lim){ toast(_lim===1?'Ya canjeaste esta recompensa.':'Alcanzaste el límite de esta recompensa.', true); return; }
       const ok = await confirmar('¿Canjear '+(r.nombre||'esta recompensa')+'?', 'Se descuentan '+pts(r.costoPuntos)+' de tu saldo. Queda pendiente hasta que la Dirección lo confirme.', { si:'Canjear', icono:'fa-gift' });
@@ -984,7 +1011,7 @@
             else if(!imgOk(r.imagen)) upd.imagen = flyer2027(pl);
             batch.set(db.collection('recompensas').doc(r.id), upd, { merge:true });
           } else {
-            batch.set(db.collection('recompensas').doc(pl.id), Object.assign(base, { stock:null, limitePorAgente:null, imagen: flyer2027(pl), activo: !ocultos }), { merge:true });
+            batch.set(db.collection('recompensas').doc(pl.id), Object.assign(base, { stock:null, limitePorAgente: pl.limitePorAgente || null, imagen: flyer2027(pl), activo: !ocultos }), { merge:true });
           }
         });
         if(ocultarViejas) fueraDelPlan().filter(visible).forEach(r=>batch.update(db.collection('recompensas').doc(r.id), { activo:false }));
