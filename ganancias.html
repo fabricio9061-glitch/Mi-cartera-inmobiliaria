@@ -156,8 +156,6 @@
     .res-lineas > div{ display:flex; justify-content:space-between; align-items:baseline; gap:12px; padding:10px 0; border-bottom:1px solid rgba(255,255,255,.08); font-size:.88rem; color:rgba(255,255,255,.8); }
     .res-lineas small{ display:block; font-size:.74rem; color:rgba(255,255,255,.52); }
     .res-lineas b{ color:#fff; font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
-    .res-otra{ font-size:.8rem; color:rgba(255,255,255,.62); margin-top:10px; }
-    .res-otra b{ color:rgba(255,255,255,.92); font-weight:600; }
     .res-pts{ display:flex; gap:11px; align-items:flex-start; margin-top:16px; background:rgba(201,162,39,.14); border:1px solid rgba(201,162,39,.35); border-radius:13px; padding:12px 14px; }
     .res-pts > i{ color:var(--gold); margin-top:3px; }
     .res-pts b{ display:block; color:var(--gold-cl); font-size:.95rem; }
@@ -354,7 +352,6 @@
               <div id="lnIva"><span>IVA<small>22%</small></span><b id="rIva"></b></div>
               <div id="lnTot"><span>Total con IVA<small>lo que se cobra en total</small></span><b id="rConIva"></b></div>
             </div>
-            <div class="res-otra" id="rOtra">Tu parte calculada sobre el total con IVA: <b id="rTuConIva"></b></div>
             <div class="res-pts"><i class="fas fa-coins"></i><div><b id="rPts"></b><small>Puntos de Recompensas: 1 por cada US$ 100 completos que te quedan. Se acreditan cuando se confirma el cierre.</small></div></div>
           </div>
         </section>
@@ -663,8 +660,6 @@
       $('rIva').textContent = fmt(r.iva, r.cur);
       $('rConIva').textContent = fmt(r.conIva, r.cur);
       $('lnIva').hidden = !r.ivaOn; $('lnTot').hidden = !r.ivaOn;
-      $('rTuConIva').textContent = fmt(r.tuConIva, r.cur);
-      $('rOtra').hidden = !r.ivaOn || r.sinPct;
       $('rPts').textContent = r.pts.toLocaleString('es-UY') + (r.pts === 1 ? ' punto' : ' puntos') + (r.ptsVal > 0 ? ' · ≈ US$ ' + Math.round(r.ptsVal).toLocaleString('es-UY') : '');
       $('bmTake').textContent = r.sinPct ? '—' : fmt(r.tuSinIva, r.cur);
       pintarBarraMovil();
