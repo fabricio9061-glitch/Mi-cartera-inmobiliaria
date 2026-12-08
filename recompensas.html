@@ -409,7 +409,7 @@
          efectivo de $5.000, el iPhone y Río): ese se actualiza, no se repite. */
     const PLAN_2027 = [
       { id:'r2027-cena-dos', busca:/cena/i, nombre:'Cena para dos', categoria:'experiencias', costoPuntos:15,
-        descripcion:'Disfrutá una salida gastronómica para dos personas.' },
+        descripcion:'Una cena para dos personas en el restaurante de Montevideo que elijas, hasta $3.000 (pesos uruguayos). Si la cuenta supera ese tope, la diferencia la pagás vos.' },
       { id:'r2027-efectivo-5000', limitePorAgente:1, busca:/(^|[^\d])5\D{0,2}000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
         descripcion:'Canjeá tus puntos por $5.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-relax-day-radisson', busca:/relax|radisson|\bspa\b/i, nombre:'Relax Day para dos – Radisson', categoria:'experiencias', costoPuntos:30,
@@ -452,6 +452,7 @@
       'Viajes a Chile y a Río de Janeiro: para dos personas, vuelos ida y vuelta desde Montevideo en clase económica y 7 noches en habitación doble. Buenos Aires: 3 noches, transporte a definir. Punta del Este: fin de semana (2 noches). Cancún: duración y régimen a confirmar.',
       'Las fechas se coordinan con MALAVE y dependen de la disponibilidad. Los viajes no incluyen comidas, excursiones ni gastos personales, salvo que se indique.',
       'Tecnología: equipos nuevos y con garantía. Se compran una vez aprobado el canje; modelo, color y configuración sujetos a disponibilidad.',
+      'Cena para dos: hasta $3.000 (pesos uruguayos) en el restaurante de Montevideo que elijas. Lo que pase de ese tope corre por tu cuenta.',
       'El efectivo es un importe fijo en pesos uruguayos.',
       'Todos los canjes quedan sujetos a la aprobación de la Dirección. Los puntos son para canjear premios: no se cambian por dinero fuera del catálogo.'
     ];
@@ -594,6 +595,17 @@
               await bt.commit();
             }catch(e){ console.warn('duplicados 2027', e); }
           }
+        }
+        // Textos del plan corregidos después de cargarlo (ej. el tope de la Cena):
+        // se actualiza solo la descripción, una vez por versión.
+        const TEXTOS_2027 = 2;
+        if(isAdmin && cfg.plan2027Aplicado && (Number(cfg.plan2027Textos)||1) < TEXTOS_2027){
+          try{
+            const bt = db.batch();
+            PLAN_2027.forEach(pl=>{ const r = catalogo.find(x=>x.id===pl.id); if(r && (r.descripcion||'')!==pl.descripcion){ bt.update(db.collection('recompensas').doc(r.id), { descripcion: pl.descripcion }); r.descripcion = pl.descripcion; } });
+            bt.set(db.collection('config').doc('recompensas'), { plan2027Textos: TEXTOS_2027 }, { merge:true });
+            await bt.commit(); cfg.plan2027Textos = TEXTOS_2027;
+          }catch(e){ console.warn('textos 2027', e); }
         }
         // Decisión de Anibal (dic 2026): el efectivo se canjea UNA vez por agente.
         // Se aplica una sola vez (config/recompensas.efectivoUnoPorAgente) para no
