@@ -3313,7 +3313,7 @@
     // Al entrar se pasa a leer "properties" (todo); al salir, la vitrina pública.
     loadProperties();
     // Lo mismo con los perfiles de los agentes: "users" con sesión, "perfiles" sin ella.
-    if (_fuenteUsers !== fuenteUsuarios()) loadUsers().catch(() => {});
+    if (_fuenteUsers !== fuenteUsuarios()) loadUsers().then(() => { if (window.TopAgentes) TopAgentes.repintar(); }).catch(() => {});
     // Las tarjetas: los botones de edición dependen de quién está. Antes, si las
     // propiedades llegaban antes que la sesión, el agente no veía esos botones
     // hasta que cambiara alguna propiedad.
