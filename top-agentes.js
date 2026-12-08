@@ -161,7 +161,12 @@
   function detalle(x) {
     return [x.v ? plural(x.v, 'venta') : '', x.a ? plural(x.a, 'alquiler') : ''].filter(Boolean).join(' y ');
   }
-  var MED = ['🥇', '🥈', '🥉'];
+  // Medalla de los tres primeros: un círculo con el número en oro, plata o
+  // bronce (sin emojis: Anibal los quería con el estilo de la marca).
+  var MED = ['oro', 'plata', 'bronce'];
+  function medalla(pos, cls) {
+    return pos >= 1 && pos <= 3 ? '<span class="tp-med tp-med-' + MED[pos - 1] + (cls ? ' ' + cls : '') + '" aria-hidden="true">' + pos + '</span>' : '';
+  }
   function tarjetaPuesto(l, i) {
     var x = l[i];
     if (!x) {
@@ -169,8 +174,8 @@
         '<span class="tp-k">' + (i + 1) + '.º puesto</span><span class="tp-nm">Libre</span><span class="tp-ct">' +
         (i ? 'Todavía nadie' : '¡El primero se lo lleva!') + '</span></span></button>';
     }
-    return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1">' + avatar(x.uid, x.nombre) + '<span class="tp-tx">' +
-      '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
+    return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1"><span class="tp-av-caja">' + avatar(x.uid, x.nombre) + medalla(x.pos) + '</span><span class="tp-tx">' +
+      '<span class="tp-k">' + x.pos + '.º puesto</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
       '</span><span class="tp-ct"><b class="tp-plata">' + plata(x.usd) + '</b><span class="tp-det"> · ' + esc(detalle(x)) + '</span></span></span></button>';
   }
   function tarjetaMia(l) {
@@ -231,7 +236,7 @@
     m.querySelector('.tp-sub').textContent = 'Ventas y alquileres confirmados de ' + (periodo === 'mes' ? nombreMes(hoy) : hoy.slice(0, 4)) + '. El puesto lo da lo que le quedó a cada uno (en dólares).';
     var l = ranking(periodo);
     m.querySelector('.tp-lista').innerHTML = l.length ? l.map(function (x) {
-      return '<div class="tp-row' + (x.uid === uid ? ' tp-yo' : '') + '"><span class="tp-pos">' + (x.pos <= 3 ? MED[x.pos - 1] : x.pos) + '</span>' +
+      return '<div class="tp-row' + (x.uid === uid ? ' tp-yo' : '') + '"><span class="tp-pos">' + (x.pos <= 3 ? medalla(x.pos, 'tp-med-fila') : x.pos) + '</span>' +
         avatar(x.uid, x.nombre, 'tp-av-s') + '<span class="tp-rn">' + (x.uid === uid ? 'Vos · ' : '') + esc(x.nombre) + '<small>' + esc(detalle(x)) + '</small></span><span class="tp-rc">' + plata(x.usd) + '</span></div>';
     }).join('') : '<p class="tp-nada">Todavía no hay cierres confirmados ' + (periodo === 'mes' ? 'este mes' : 'este año') + '.</p>';
   }
