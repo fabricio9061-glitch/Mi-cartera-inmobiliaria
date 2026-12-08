@@ -2,7 +2,8 @@
    TOP DE AGENTES — en la portada, solo para el equipo
    --------------------------------------------------------------------------
    Con sesión de un agente de MALAVE (no un Agente Asociado ni el público),
-   la portada muestra un top GENERAL del mes (ventas y alquileres juntos):
+   la portada muestra un top GENERAL del AÑO (ventas y alquileres juntos; con el
+   del mes quedaban puestos vacíos, Anibal pidió el anual):
      · los tres primeros
      · en qué puesto está el agente que mira
    y "Ver el top completo" abre la lista entera, por mes o por año.
@@ -132,20 +133,20 @@
   }
   var MED = ['🥇', '🥈', '🥉'];
   function tarjetaPuesto(l, i) {
-    var mes = nombreMes(mesHoy()).slice(0, 3), x = l[i];
+    var x = l[i];
     if (!x) {
       return '<button type="button" class="tp-card tp-vacia" data-tp="1"><span class="tp-av tp-av-vacio"><i class="fas fa-trophy"></i></span><span class="tp-tx">' +
-        '<span class="tp-k">' + (i + 1) + '.º puesto · ' + esc(mes) + '</span><span class="tp-nm">Libre</span><span class="tp-ct">' +
+        '<span class="tp-k">' + (i + 1) + '.º puesto</span><span class="tp-nm">Libre</span><span class="tp-ct">' +
         (i ? 'Todavía nadie' : '¡El primero se lo lleva!') + '</span></span></button>';
     }
     return '<button type="button" class="tp-card' + (x.uid === uid ? ' tp-card-yo' : '') + '" data-tp="1">' + avatar(x.uid, x.nombre) + '<span class="tp-tx">' +
-      '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto · ' + esc(mes) + '</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
+      '<span class="tp-k">' + MED[Math.min(x.pos, 3) - 1] + ' ' + x.pos + '.º puesto</span><span class="tp-nm">' + esc(x.uid === uid ? 'Vos' : nombreCorto(x.nombre)) +
       '</span><span class="tp-ct">' + cuantos(x.n) + ' · ' + esc(detalle(x)) + '</span></span></button>';
   }
   function tarjetaMia(l) {
     var mi = l.filter(function (x) { return x.uid === uid; })[0];
     var yo = perfilDe(uid), nombre = (yo && yo.name) || '';
-    var nm = mi ? mi.pos + '.º de ' + l.length : 'Sin cierres este mes';
+    var nm = mi ? mi.pos + '.º de ' + l.length : 'Sin cierres este año';
     var ct = mi ? cuantos(mi.n) + ' · ' + detalle(mi) : 'Con uno ya entrás al top';
     return '<button type="button" class="tp-card tp-mia" data-tp="1">' + avatar(uid, nombre) + '<span class="tp-tx">' +
       '<span class="tp-k">Tu puesto</span><span class="tp-nm">' + esc(nm) + '</span><span class="tp-ct">' + esc(ct) + '</span></span></button>';
@@ -154,10 +155,10 @@
     var el = caja();
     if (!el) return;
     if (!uid || !cierres) { el.hidden = true; el.innerHTML = ''; return; }
-    var l = ranking('mes');
+    var l = ranking('anio');
     // El CEO no tiene puesto: ve solo los tres primeros.
     var mia = excluido(uid) ? '' : tarjetaMia(l);
-    el.innerHTML = '<div class="tp-titulo"><i class="fas fa-trophy"></i> Top del mes</div>' +
+    el.innerHTML = '<div class="tp-titulo"><i class="fas fa-trophy"></i> Top del año ' + mesHoy().slice(0, 4) + '</div>' +
       '<div class="tp-fila' + (mia ? '' : ' tp-sin-mia') + '">' + tarjetaPuesto(l, 0) + tarjetaPuesto(l, 1) + tarjetaPuesto(l, 2) + mia + '</div>' +
       '<button type="button" class="tp-mas" data-tp="1">Ver el top completo <i class="fas fa-arrow-right"></i></button>';
     el.hidden = false;
@@ -205,7 +206,7 @@
   }
   var foco = null;
   function abrir() {
-    periodo = 'mes';
+    periodo = 'anio';
     foco = document.activeElement;
     var m = modal();
     pintarModal();
