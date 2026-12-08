@@ -106,18 +106,23 @@
     .btn:disabled{ background:var(--line2); color:var(--soft); cursor:not-allowed; border:0; }
 
     /* ---- Catálogo ---- */
-    .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(240px, 1fr)); gap:16px; }
-    .rc{ background:#fff; border:1px solid var(--line); border-radius:18px; overflow:hidden; display:flex; flex-direction:column; transition:box-shadow .2s, transform .2s; }
+    .grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:18px; }
+    .rc{ position:relative; background:#fff; border:1px solid var(--line); border-radius:18px; overflow:hidden; display:flex; flex-direction:column; transition:box-shadow .2s, transform .2s; box-shadow:0 2px 6px rgba(16,29,48,.04); }
+    .rc:hover{ transform:translateY(-2px); }
+    .rc.alcanza{ border-color:rgba(201,162,39,.6); }
+    .rc-chip{ position:absolute; top:10px; left:10px; z-index:2; display:inline-flex; align-items:center; gap:6px; background:#1e7d4f; color:#fff; font-size:.74rem; font-weight:600; padding:5px 10px; border-radius:999px; box-shadow:0 2px 8px rgba(0,0,0,.25); }
+    .rc-chip.gris{ background:rgba(12,23,38,.78); }
     .rc:hover{ box-shadow:0 12px 28px rgba(16,29,48,.09); }
-    .rc-media{ position:relative; aspect-ratio:4 / 3; display:grid; place-items:center; overflow:hidden; }
+    .rc-media{ position:relative; aspect-ratio:4 / 5; display:grid; place-items:center; overflow:hidden; }
     .rc-media > i{ font-size:2.6rem; }
     /* Con imagen, el flyer se ve ENTERO y con su forma original (antes se recortaba
        arriba y abajo para entrar en un rectángulo apaisado). Mientras carga se
        reserva un lugar vertical; uno muy alto se achica sin cortarse. Tocándolo
        se abre en grande. */
-    .rc-foto{ position:relative; display:block; width:100%; padding:0; border:0; background:#efece4; cursor:zoom-in; overflow:hidden; }
+    .rc-foto{ position:relative; display:block; width:100%; aspect-ratio:4 / 5; padding:0; border:0; background:#16273f; cursor:zoom-in; overflow:hidden; }
     .rc-foto.cargando{ aspect-ratio:4 / 5; }
-    .rc-foto img{ display:block; width:100%; height:auto; max-height:540px; object-fit:contain; margin:0 auto; }
+    .rc-foto img{ display:block; width:100%; height:100%; object-fit:cover; transition:transform .35s ease; }
+    .rc:hover .rc-foto img{ transform:scale(1.03); }
     .rc-foto .lupa{ position:absolute; right:10px; bottom:10px; width:34px; height:34px; border-radius:50%; display:grid; place-items:center; background:rgba(12,23,38,.72); color:#fff; font-size:.8rem; opacity:0; transition:opacity .2s; pointer-events:none; }
     .rc-foto:hover .lupa, .rc-foto:focus-visible .lupa{ opacity:1; }
     .rc-foto:focus-visible{ outline:2px solid var(--gold); outline-offset:-2px; }
@@ -128,9 +133,11 @@
     .rc-body{ padding:16px 18px 18px; display:flex; flex-direction:column; gap:8px; flex:1; }
     .rc h3{ font-family:'Jost',sans-serif; font-size:1.02rem; font-weight:600; line-height:1.3; }
     .rc-desc{ font-size:.85rem; color:var(--muted); line-height:1.5; }
-    .rc-desc.clamp{ display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+    .rc-desc.clamp{ display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
     .leer{ align-self:flex-start; background:none; border:0; color:var(--gold-osc); font-size:.8rem; font-weight:600; cursor:pointer; padding:0; }
-    .rc-pie{ margin-top:auto; padding-top:6px; display:flex; flex-direction:column; gap:10px; }
+    .rc-pie{ margin-top:auto; padding-top:10px; border-top:1px solid var(--line2); display:flex; flex-direction:column; gap:9px; }
+    .rc-fila{ display:flex; align-items:center; justify-content:space-between; gap:8px 10px; flex-wrap:wrap; }
+    @media (max-width:520px){ .rc-fila .btn{ width:100%; } .rc .costo b{ font-size:1.5rem; } }
     .costo{ display:flex; align-items:baseline; gap:7px; }
     .costo i{ color:var(--gold); font-size:.95rem; }
     .costo b{ font-family:'Cormorant Garamond',serif; font-size:1.8rem; font-weight:700; color:var(--ink); line-height:1; font-variant-numeric:lining-nums tabular-nums; }
@@ -140,7 +147,8 @@
     .falta small{ font-size:.77rem; color:var(--muted); }
     .rc-meta{ display:flex; flex-wrap:wrap; gap:6px; }
     .rc-meta span{ font-size:.74rem; color:var(--muted); background:var(--line2); border-radius:999px; padding:2px 9px; }
-    .rc .btn{ width:100%; }
+    .rc .btn{ padding:9px 14px; white-space:nowrap; }
+    .rc .btn:disabled{ font-size:.8rem; }
 
     /* ---- Listas (mis canjes, canjes, catálogo de la Dirección) ---- */
     .lista{ display:flex; flex-direction:column; gap:10px; }
@@ -402,17 +410,17 @@
     const PLAN_2027 = [
       { id:'r2027-cena-dos', busca:/cena/i, nombre:'Cena para dos', categoria:'experiencias', costoPuntos:15,
         descripcion:'Disfrutá una salida gastronómica para dos personas.' },
-      { id:'r2027-efectivo-5000', busca:/(^|[^\d])5[.\s]?000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
+      { id:'r2027-efectivo-5000', busca:/(^|[^\d])5\D{0,2}000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
         descripcion:'Canjeá tus puntos por $5.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-relax-day-radisson', busca:/relax|radisson|\bspa\b/i, nombre:'Relax Day para dos – Radisson', categoria:'experiencias', costoPuntos:30,
         descripcion:'Disfrutá un masaje relax de 30 minutos o dermopulido e hidratación de 50 minutos, y acceso a piscina, hidromasaje, gimnasio, sauna y solárium. Sujeto a confirmación. Tratamientos solo para mayores de 18 años.' },
-      { id:'r2027-efectivo-10000', busca:/(^|[^\d])10[.\s]?000(?![\d])/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
+      { id:'r2027-efectivo-10000', busca:/(^|[^\d])10\D{0,2}000(?![\d])/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
         descripcion:'Canjeá tus puntos por $10.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-airpods-pro-3', busca:/airpods/i, nombre:'AirPods Pro 3', categoria:'electronica', costoPuntos:85,
         descripcion:'Disfrutá tu música con sonido envolvente y cancelación activa de ruido.' },
       { id:'r2027-punta-del-este', busca:/punta del este/i, nombre:'Punta del Este para dos', categoria:'viaje', costoPuntos:95,
         descripcion:'Disfrutá un fin de semana para dos personas con hospedaje incluido.' },
-      { id:'r2027-efectivo-20000', busca:/(^|[^\d])20[.\s]?000(?![\d])/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
+      { id:'r2027-efectivo-20000', busca:/(^|[^\d])20\D{0,2}000(?![\d])/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
         descripcion:'Canjeá tus puntos por $20.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-buenos-aires', busca:/buenos aires/i, nombre:'Buenos Aires para dos', categoria:'viaje', costoPuntos:125,
         descripcion:'Descubrí la capital argentina con una escapada para dos de 4 días y 3 noches, con transporte y hospedaje.' },
@@ -457,7 +465,8 @@
     let costos={};        // id -> {moneda, presupuesto}: SOLO Dirección (recompensasCostos)
     let ordenCat='puntos';// catálogo ordenado por 'puntos' o por 'categoria'
     const visible = r => r.activo !== false;
-    const catalogoVisible = () => isAdmin ? catalogo : catalogo.filter(visible);
+    // El catálogo muestra solo lo disponible, también a la Dirección (lo oculto se ve en Editar catálogo).
+    const catalogoVisible = () => catalogo.filter(visible);
     let canjes=[];        // mis canjes (o todos si admin)
     let tab='catalogo';
     let editId=null;      // edición de recompensa (admin)
@@ -572,6 +581,19 @@
         // La primera vez que entra la Dirección, el catálogo 2027 se carga solo.
         if(isAdmin && !cfg.plan2027Aplicado && cambiosPlan().length){
           try{ await aplicarPlan2027(true); }catch(e){ console.warn('plan 2027 auto', e); }
+        }
+        // Un solo premio de cada tipo: si quedó una tarjeta vieja que es el mismo premio
+        // que uno del plan (ej. "Canjeá 10 Puntos por $5.000 UYU" al lado de "Efectivo
+        // $5.000"), la vieja se oculta. No se borra: sus canjes y su historial quedan.
+        if(isAdmin && cfg.plan2027Aplicado){
+          const dup = fueraDelPlan().filter(r=>visible(r) && PLAN_2027.some(pl=>pl.busca.test(String(r.nombre||'')) && catalogo.some(x=>x.id===pl.id)));
+          if(dup.length){
+            try{
+              const bt = db.batch();
+              dup.forEach(r=>{ bt.update(db.collection('recompensas').doc(r.id), { activo:false, reemplazadaPor2027:true }); r.activo = false; });
+              await bt.commit();
+            }catch(e){ console.warn('duplicados 2027', e); }
+          }
         }
         // Premios del plan 2027 sin imagen: se les pone su flyer (no pisa una imagen que ya tenga).
         if(isAdmin){
@@ -755,7 +777,10 @@
         const meta = [];
         if(r.stock!=null) meta.push(e.stockOut ? 'Sin stock' : 'Quedan '+nf(r.stock));
         if(e.limite!=null) meta.push('Por agente: '+e.misVeces+'/'+e.limite);
-        return '<article class="rc">'
+        const chip = e.stockOut ? '<span class="rc-chip gris">Agotado</span>'
+          : (e.limiteAlcanzado ? '<span class="rc-chip gris"><i class="fas fa-check"></i> Ya lo canjeaste</span>'
+          : (!e.noPlata ? '<span class="rc-chip"><i class="fas fa-circle-check"></i> Te alcanza</span>' : ''));
+        return '<article class="rc'+(!dis?' alcanza':'')+'">' + chip
           + mediaRecompensa(r, cat)
           + '<div class="rc-body">'
           +   '<span class="rc-catl"><i class="fas '+CATS[cat].icon+'"></i> '+CATS[cat].label+'</span>'
@@ -763,10 +788,10 @@
           +   (r.descripcion ? '<div class="rc-desc clamp" id="rdesc-'+esc(r.id)+'">'+esc(r.descripcion)+'</div>' : '')
           +   (largo ? '<button type="button" class="leer" onclick="toggleDesc(\''+esc(r.id)+'\',this)">Leer más</button>' : '')
           +   '<div class="rc-pie">'
-          +     '<div class="costo"><i class="fas fa-coins"></i><b>'+nf(e.costo)+'</b><span>puntos</span></div>'
-          +     (e.noPlata && !e.stockOut && !e.limiteAlcanzado ? '<div class="falta"><div class="barra"><i style="width:'+pct+'%"></i></div><small>Te faltan '+pts(e.falta)+'</small></div>' : '')
+          +     '<div class="rc-fila"><div class="costo"><i class="fas fa-coins"></i><b>'+nf(e.costo)+'</b><span>puntos</span></div>'
+          +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="canjear(\''+esc(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
+          +     (e.noPlata && !e.stockOut && !e.limiteAlcanzado ? '<div class="falta"><div class="barra"><i style="width:'+pct+'%"></i></div><small>Tenés '+nf(Math.max(0,s))+' de '+nf(e.costo)+' · te faltan '+pts(e.falta)+'</small></div>' : '')
           +     (meta.length ? '<div class="rc-meta">'+meta.map(m=>'<span>'+m+'</span>').join('')+'</div>' : '')
-          +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="canjear(\''+esc(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Ya lo canjeaste':'Límite alcanzado'):(e.noPlata?'Te faltan puntos':'<i class="fas fa-gift"></i> Canjear')))+'</button>'
           +   '</div>'
           + '</div></article>';
       }).join('') + '</div>';
