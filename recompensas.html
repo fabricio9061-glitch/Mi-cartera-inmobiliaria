@@ -349,7 +349,8 @@
     function nf(n){ return (Math.round(n)||0).toLocaleString('es-UY'); }
     const pts = n => nf(n) + (Math.round(n) === 1 ? ' punto' : ' puntos');
     // Solo imágenes de la web (https): una URL rara no se mete en el src.
-    const imgOk = u => /^https?:\/\/[^\s'"<>]+$/i.test(String(u || ''));
+    // También las imágenes propias de la web (ej. recompensas-2027/….jpg).
+    const imgOk = u => /^https?:\/\/[^\s'"<>]+$/i.test(String(u || '')) || /^[a-z0-9][a-z0-9\-\/]*\.(jpe?g|png|webp)$/i.test(String(u || ''));
 
     /* El SDK de Storage solo hace falta para subir la imagen de una recompensa
        (Dirección): se baja cuando se usa, no en cada visita a la página. */
@@ -436,6 +437,8 @@
       { id:'r2027-cancun', busca:/canc[uú]n/i, nombre:'Cancún para dos', categoria:'viaje', costoPuntos:600,
         descripcion:'Viví una experiencia en el Caribe para dos personas, con vuelos y hospedaje. Modalidad y duración a confirmar.' }
     ];
+    // Flyer de cada premio (azul, blanco y dorado, con el logo): recompensas-2027/<id>.jpg
+    const flyer2027 = pl => 'recompensas-2027/' + pl.id + '.jpg';
     // Condiciones generales que ven los agentes debajo del catálogo.
     const CONDICIONES = [
       'Viajes a Chile y a Río de Janeiro: para dos personas, vuelos ida y vuelta desde Montevideo en clase económica y 7 noches en habitación doble. Buenos Aires: 3 noches, transporte a definir. Punta del Este: fin de semana (2 noches). Cancún: duración y régimen a confirmar.',
@@ -569,6 +572,17 @@
         // La primera vez que entra la Dirección, el catálogo 2027 se carga solo.
         if(isAdmin && !cfg.plan2027Aplicado && cambiosPlan().length){
           try{ await aplicarPlan2027(true); }catch(e){ console.warn('plan 2027 auto', e); }
+        }
+        // Premios del plan 2027 sin imagen: se les pone su flyer (no pisa una imagen que ya tenga).
+        if(isAdmin){
+          const sinImg = emparejarPlan().filter(x=>x.r && !imgOk(x.r.imagen));
+          if(sinImg.length){
+            try{
+              const bt = db.batch();
+              sinImg.forEach(({pl, r})=>{ bt.update(db.collection('recompensas').doc(r.id), { imagen: flyer2027(pl) }); r.imagen = flyer2027(pl); });
+              await bt.commit();
+            }catch(e){ console.warn('flyers 2027', e); }
+          }
         }
         pintarTodo();
         show('content');
@@ -911,7 +925,7 @@
       return '<section class="caja"><h2>Catálogo 2027</h2>'
         + '<p class="sub">Carga los 18 premios del plan 2027: '+nuevos+' nuevos y '+actualiza+' que ya estaban y se actualizan (no se duplican). Revisá la lista antes de aplicarla.</p>'
         + '<div class="nota"><b>Qué no cambia:</b> los puntos ganados, el saldo de cada agente y los canjes ya pedidos (cada uno conserva los puntos con que se pidió). El stock y el límite por agente de los premios que ya estaban quedan como están. '
-        + 'Si un premio cambia de puntos y tenía imagen, la imagen se saca del catálogo (seguro tiene el precio viejo) y queda guardada como anterior: subí el flyer nuevo desde Editar.</div>'
+        + 'Cada premio queda con su flyer nuevo del plan 2027 (el anterior se guarda); lo podés cambiar desde Editar.</div>'
         + avisoAf
         + '<div class="plan-scroll"><table class="plan-tabla"><thead><tr><th>Premio</th><th>Categoría</th><th class="n">Puntos hoy</th><th class="n">Puntos 2027</th><th></th></tr></thead><tbody>'+fil+'</tbody></table></div>'
         + (function(){ const fx = fueraDelPlan().filter(visible); return fx.length
@@ -941,10 +955,11 @@
           const base = { nombre: pl.nombre, categoria: pl.categoria, costoPuntos: pl.costoPuntos, descripcion: pl.descripcion, plan: '2027' };
           if(r){
             const upd = Object.assign({}, base);
-            if(Number(r.costoPuntos)!==pl.costoPuntos && imgOk(r.imagen)){ upd.imagen = ''; upd.imagenAnterior = r.imagen; }
+            if(Number(r.costoPuntos)!==pl.costoPuntos && imgOk(r.imagen)){ upd.imagenAnterior = r.imagen; upd.imagen = flyer2027(pl); }
+            else if(!imgOk(r.imagen)) upd.imagen = flyer2027(pl);
             batch.set(db.collection('recompensas').doc(r.id), upd, { merge:true });
           } else {
-            batch.set(db.collection('recompensas').doc(pl.id), Object.assign(base, { stock:null, limitePorAgente:null, imagen:'', activo: !ocultos }), { merge:true });
+            batch.set(db.collection('recompensas').doc(pl.id), Object.assign(base, { stock:null, limitePorAgente:null, imagen: flyer2027(pl), activo: !ocultos }), { merge:true });
           }
         });
         if(ocultarViejas) fueraDelPlan().filter(visible).forEach(r=>batch.update(db.collection('recompensas').doc(r.id), { activo:false }));
