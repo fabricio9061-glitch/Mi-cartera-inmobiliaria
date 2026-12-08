@@ -401,17 +401,17 @@
     const PLAN_2027 = [
       { id:'r2027-cena-dos', busca:/cena/i, nombre:'Cena para dos', categoria:'experiencias', costoPuntos:15,
         descripcion:'Disfrutá una salida gastronómica para dos personas.' },
-      { id:'r2027-efectivo-5000', busca:/efectivo.*5[.\s]?000|5[.\s]?000.*efectivo/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
+      { id:'r2027-efectivo-5000', busca:/(^|[^\d])5[.\s]?000(?![\d])/i, nombre:'Efectivo $5.000', categoria:'dinero', costoPuntos:25,
         descripcion:'Canjeá tus puntos por $5.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-relax-day-radisson', busca:/relax|radisson|\bspa\b/i, nombre:'Relax Day para dos – Radisson', categoria:'experiencias', costoPuntos:30,
         descripcion:'Disfrutá un masaje relax de 30 minutos o dermopulido e hidratación de 50 minutos, y acceso a piscina, hidromasaje, gimnasio, sauna y solárium. Sujeto a confirmación. Tratamientos solo para mayores de 18 años.' },
-      { id:'r2027-efectivo-10000', busca:/efectivo.*10[.\s]?000|10[.\s]?000.*efectivo/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
+      { id:'r2027-efectivo-10000', busca:/(^|[^\d])10[.\s]?000(?![\d])/i, nombre:'Efectivo $10.000', categoria:'dinero', costoPuntos:50,
         descripcion:'Canjeá tus puntos por $10.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-airpods-pro-3', busca:/airpods/i, nombre:'AirPods Pro 3', categoria:'electronica', costoPuntos:85,
         descripcion:'Disfrutá tu música con sonido envolvente y cancelación activa de ruido.' },
       { id:'r2027-punta-del-este', busca:/punta del este/i, nombre:'Punta del Este para dos', categoria:'viaje', costoPuntos:95,
         descripcion:'Disfrutá un fin de semana para dos personas con hospedaje incluido.' },
-      { id:'r2027-efectivo-20000', busca:/efectivo.*20[.\s]?000|20[.\s]?000.*efectivo/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
+      { id:'r2027-efectivo-20000', busca:/(^|[^\d])20[.\s]?000(?![\d])/i, nombre:'Efectivo $20.000', categoria:'dinero', costoPuntos:100,
         descripcion:'Canjeá tus puntos por $20.000 (pesos uruguayos) en efectivo.' },
       { id:'r2027-buenos-aires', busca:/buenos aires/i, nombre:'Buenos Aires para dos', categoria:'viaje', costoPuntos:125,
         descripcion:'Descubrí la capital argentina con una escapada para dos de 4 días y 3 noches, con transporte y hospedaje.' },
@@ -566,6 +566,10 @@
         if(aj) aj.forEach(d=>{ const a = d.data()||{}; if(a.agenteUid && Number(a.puntos)) ajustesPts[a.agenteUid] = (ajustesPts[a.agenteUid]||0) + Number(a.puntos); });
         canjes = cs.docs.map(d=>Object.assign({ id:d.id }, d.data()));
         if(isAdmin) await cargarCostos();
+        // La primera vez que entra la Dirección, el catálogo 2027 se carga solo.
+        if(isAdmin && !cfg.plan2027Aplicado && cambiosPlan().length){
+          try{ await aplicarPlan2027(true); }catch(e){ console.warn('plan 2027 auto', e); }
+        }
         pintarTodo();
         show('content');
       }catch(e){
@@ -918,13 +922,18 @@
         + '<div class="acciones" style="margin-top:12px"><button type="button" class="btn btn-oro" id="btnPlan" onclick="aplicarPlan2027()"><i class="fas fa-wand-magic-sparkles"></i> Aplicar catálogo 2027</button></div>'
         + '</section>';
     }
-    async function aplicarPlan2027(){
-      const ocultos = !!(document.getElementById('planOcultos')||{}).checked;
-      const ocultarViejas = !!(document.getElementById('planOcultarViejas')||{}).checked;
+    /* auto = true: la primera vez que la Dirección abre Recompensas, el catálogo
+       2027 se carga solo (sin preguntar). Queda marcado en config/recompensas
+       (plan2027Aplicado) para no volver a pisar después lo que se edite a mano. */
+    async function aplicarPlan2027(auto){
+      const ocultos = !auto && !!(document.getElementById('planOcultos')||{}).checked;
+      const ocultarViejas = !auto && !!(document.getElementById('planOcultarViejas')||{}).checked;
       const cambios = cambiosPlan();
-      if(!cambios.length){ toast('El catálogo 2027 ya está cargado.'); return; }
-      const ok = await confirmar('¿Aplicar el catálogo 2027?', 'Se actualizan o agregan '+cambios.length+' premios. Los saldos y los canjes ya pedidos no cambian.', { si:'Aplicar', icono:'fa-wand-magic-sparkles' });
-      if(!ok) return;
+      if(!cambios.length){ if(!auto) toast('El catálogo 2027 ya está cargado.'); return; }
+      if(!auto){
+        const ok = await confirmar('¿Aplicar el catálogo 2027?', 'Se actualizan o agregan '+cambios.length+' premios. Los saldos y los canjes ya pedidos no cambian.', { si:'Aplicar', icono:'fa-wand-magic-sparkles' });
+        if(!ok) return;
+      }
       const b = document.getElementById('btnPlan'); if(b) b.disabled = true;
       try{
         const batch = db.batch();
@@ -940,10 +949,10 @@
         });
         if(ocultarViejas) fueraDelPlan().filter(visible).forEach(r=>batch.update(db.collection('recompensas').doc(r.id), { activo:false }));
         // Se deja de mostrar "tus puntos valen cerca de US$…" en toda la app.
-        batch.set(db.collection('config').doc('recompensas'), { valorPunto: 0 }, { merge:true });
+        batch.set(db.collection('config').doc('recompensas'), { valorPunto: 0, plan2027Aplicado: true }, { merge:true });
         await batch.commit();
-        cfg.valorPunto = 0;
-        toast('Catálogo 2027 aplicado.');
+        cfg.valorPunto = 0; cfg.plan2027Aplicado = true;
+        toast(auto ? 'Se cargó el catálogo 2027: 18 premios.' : 'Catálogo 2027 aplicado.');
         await recargarCatalogo();
       }catch(e){ console.warn('plan 2027', e); toast('No se pudo aplicar: '+(e.message||e), true); if(b) b.disabled = false; }
     }
