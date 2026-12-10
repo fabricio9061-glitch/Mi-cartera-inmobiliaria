@@ -900,6 +900,12 @@
         titulo: pedB.length+' pedido'+(pedB.length===1?'':'s')+' de boost de InfoCasas',
         sub: pedB.slice(0,3).map(p => (p.agenteNombre||'Agente')+': '+boostTipo(p.tipo).t).join(' · '),
         ir: () => panelPedidosBoost() });
+      // Aprobados que todavía no se ven en InfoCasas (falta ponerlos o comprobarlo).
+      var sinVerB = await boostsSinVer().catch(function(e){ console.warn('boosts aprobados:', e); return []; });
+      if (sinVerB.length) items.push({ u:2, ico:'fa-rocket', accion:'Ver',
+        titulo: sinVerB.length+' boost'+(sinVerB.length===1?' aprobado que todavía no se ve':'s aprobados que todavía no se ven')+' en InfoCasas',
+        sub: sinVerB.slice(0,3).map(p => boostTipo(p.tipo).t+': '+(p.propertyTitle||'Propiedad')).join(' · '),
+        fecha: sinVerB[0].resueltoAt, ir: () => panelPedidosBoost() });
       if (testi.size) items.push({ u:2, ico:'fa-comment-dots', accion:'Revisar',
         titulo: testi.size+' testimonio'+(testi.size===1?'':'s')+' sin publicar',
         sub:'Llegaron desde el sitio público', ir:()=>ver('sitio') });
@@ -4058,14 +4064,25 @@
   }
 
   // ---- Pedidos ----
-  var _pedBoost = [];
+  // Un Destacado Black o Gold aprobado pasa solo a "Activo en InfoCasas" cuando
+  // el servidor lo ve en el aviso (aplicadoAt) y a "Terminó" cuando deja de verse
+  // (terminadoAt): functions/ic-destacados.js, cada madrugada o con el botón
+  // "Comprobar en InfoCasas" de este panel. Asciende y Etiqueta no se comprueban.
+  var _pedBoost = [], _boostSinVer = [], _destIC = null;
+  function boostSeComprueba(p){ return p.tipo === 'black' || p.tipo === 'gold'; }
+  function diaCorto(iso){ var d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }).replace('.', ''); }
+  // [texto, color, detalle]
   function estadoPedido(p){
+    if (p.estado === 'aprobado' && p.terminadoAt) return ['Terminó', 'gris', 'Estuvo activo' + (p.aplicadoAt ? ' del ' + diaCorto(p.aplicadoAt) : '') + ' al ' + diaCorto(p.terminadoAt)];
+    if (p.estado === 'aprobado' && p.aplicadoAt) return ['Activo en InfoCasas', 'ok', 'Desde el ' + diaCorto(p.aplicadoAt)];
+    if (p.estado === 'aprobado' && boostSeComprueba(p)) return ['Aprobado', 'warn', 'Todavía no se ve en InfoCasas'];
     return { pendiente: ['Por aprobar', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'mal'], cancelado: ['Cancelado', 'gris'] }[p.estado] || [p.estado || '', 'gris'];
   }
   function filaPedidoBoost(p){
     var x = boostTipo(p.tipo), e = estadoPedido(p);
     return '<div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+esc(p.tipo)+'"></i><div class="bo-ped-tx"><b>'+esc(x.t)+'</b>' +
       '<span>'+esc(p.propertyTitle || 'Propiedad')+(p.creadoAt ? ' · '+hace(p.creadoAt) : '')+'</span>' +
+      (e[2] ? '<span>'+esc(e[2])+'</span>' : '') +
       (p.nota ? '<span class="bo-nota">“'+esc(p.nota)+'”</span>' : '') +
       (p.motivo ? '<span class="bo-nota">Motivo: '+esc(p.motivo)+'</span>' : '') +
       '</div><span class="bo-est '+e[1]+'">'+esc(e[0])+'</span></div>';
@@ -4075,14 +4092,75 @@
     return s.docs.map(function(d){ return Object.assign({ _id: d.id }, d.data()); })
       .sort(function(a, c){ return String(a.creadoAt||'').localeCompare(String(c.creadoAt||'')); });
   }
-  // Lista de pedidos por aprobar (se abre desde la Bandeja).
+  // Black y Gold aprobados que InfoCasas todavía no muestra: falta ponerlos en el aviso.
+  async function boostsSinVer(){
+    var s = await db.collection('pedidosBoostIC').where('estado', '==', 'aprobado').get();
+    return s.docs.map(function(d){ return Object.assign({ _id: d.id }, d.data()); })
+      .filter(function(p){ return boostSeComprueba(p) && !p.aplicadoAt && !p.terminadoAt; })
+      .sort(function(a, c){ return String(a.resueltoAt||'').localeCompare(String(c.resueltoAt||'')); });
+  }
+  // Abre el aviso de la propiedad en InfoCasas, para aplicar el boost ahí.
+  async function abrirAvisoIC(propertyId){
+    try{
+      var pr = await db.collection('properties').doc(propertyId).get();
+      var url = urlInfocasas(pr.exists ? pr.data() : {});
+      if (url) window.open(url, '_blank'); else toast('Esta propiedad no tiene el link de InfoCasas');
+    }catch(e){ console.error(e); toast(msgPermiso(e, 'No se pudo abrir el aviso')); }
+  }
+  // Lo que devolvió "Comprobar en InfoCasas": qué avisos están destacados hoy.
+  function resultadoDestacados(r){
+    var lista = r.destacadas || [], n = lista.length;
+    var hora = new Date(r.at).toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', hour12: false });
+    return '<p class="bo-hoy">' + (n ? 'Hoy: ' + n + ' de ' + r.total + ' aviso' + (r.total === 1 ? '' : 's') + ' con destacado.' : 'Hoy ningún aviso está destacado (de ' + r.total + ').') +
+      ' Consultado a las ' + esc(hora) + '.</p>' +
+      (n ? '<div class="bo-peds">' + lista.map(function(d){
+        var x = d.nivel === 'black' || d.nivel === 'gold' ? boostTipo(d.nivel) : { k: 'dest', i: 'fa-star' };
+        return '<div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+x.k+'"></i><div class="bo-ped-tx">' +
+          '<b><a href="propiedad.html?id='+encodeURIComponent(d.propertyId)+'" target="_blank">'+esc(d.titulo || 'Propiedad')+'</a></b>' +
+          '<span>'+esc(d.texto)+(d.agente ? ' · '+esc(d.agente) : '')+'</span></div></div>';
+      }).join('') + '</div>' : '');
+  }
+  async function comprobarDestacadosIC(){
+    var b = document.getElementById('boComprobar');
+    if (b){ b.disabled = true; b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Consultando InfoCasas…'; }
+    var r = null;
+    try{ r = (await firebase.functions().httpsCallable('destacadosInfocasas', { timeout: 130000 })({})).data; }
+    catch(e){ console.error(e); toast(e && /permission/.test(e.code || '') ? 'Solo la Dirección puede comprobarlo' : 'No se pudo consultar InfoCasas'); }
+    if (r && r.ok){
+      _destIC = r;
+      var partes = [];
+      if (r.aplicados) partes.push(r.aplicados + (r.aplicados === 1 ? ' boost pasó' : ' boosts pasaron') + ' a activo');
+      if (r.terminados) partes.push(r.terminados + (r.terminados === 1 ? ' terminó' : ' terminaron'));
+      toast(partes.length ? partes.join(' y ') : 'Listo: los boosts estaban al día');
+    } else if (r){ toast(r.mensaje || 'InfoCasas no respondió'); }
+    // Si el panel sigue abierto, se vuelve a pintar con lo nuevo.
+    if (document.getElementById('boComprobar')) panelPedidosBoost();
+    contadores(); if (seccion === 'bandeja') ver('bandeja');
+  }
+  // Pedidos por aprobar, aprobados que falta poner en InfoCasas y el botón para
+  // comprobarlo (se abre desde la Bandeja).
   async function panelPedidosBoost(){
     try{
-      var r = await Promise.all([pedidosBoostPendientes(), cargarBoosts()]);
-      _pedBoost = r[0];
+      var r = await Promise.all([pedidosBoostPendientes(), cargarBoosts(),
+        boostsSinVer().catch(function(e){ console.warn('boosts aprobados:', e); return []; })]);
+      _pedBoost = r[0]; _boostSinVer = r[2];
     }catch(e){ console.error(e); toast(msgPermiso(e, 'No se pudieron leer los pedidos')); return; }
-    var cuerpo = !_pedBoost.length
-      ? '<div class="vacio" style="padding:30px 10px"><i class="fas fa-circle-check" style="color:var(--ok)"></i><h3>Nada por aprobar</h3><p>Cuando un agente pida un boost, aparece acá.</p></div>'
+    var sinVer = !_boostSinVer.length ? '' :
+      '<div class="bo-sub">Aprobados que todavía no se ven en InfoCasas</div>' +
+      '<p class="cp-nota" style="margin-top:0">Si ya los pusiste, tocá Comprobar: pasan a activos y al agente le llega el aviso.</p>' +
+      '<div class="bo-peds">' + _boostSinVer.map(function(p){
+        var x = boostTipo(p.tipo);
+        return '<div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+esc(p.tipo)+'"></i><div class="bo-ped-tx"><b>'+esc(x.t)+'</b>' +
+          '<span><a href="propiedad.html?id='+encodeURIComponent(p.propertyId)+'" target="_blank">'+esc(p.propertyTitle || 'Ver propiedad')+'</a></span>' +
+          '<span>'+esc(p.agenteNombre || 'Agente')+(p.resueltoAt ? ' · aprobado '+hace(p.resueltoAt) : '')+'</span></div>' +
+          '<button class="bd-btn bo-abrir" onclick="abrirAvisoIC(\''+escA(p.propertyId)+'\')"><i class="fas fa-up-right-from-square"></i> InfoCasas</button></div>';
+      }).join('') + '</div>';
+    var comprobar = '<div class="bo-sub">Destacados en InfoCasas</div>' +
+      '<button class="bd-btn" id="boComprobar" style="width:100%;justify-content:center" onclick="comprobarDestacadosIC()"><i class="fas fa-rotate"></i> Comprobar en InfoCasas</button>' +
+      '<p class="cp-nota" style="margin-top:8px">Mira qué avisos tienen Destacado Black o Gold hoy y pone al día los boosts. También se hace solo cada madrugada.</p>' +
+      (_destIC ? resultadoDestacados(_destIC) : '');
+    var cuerpo = (!_pedBoost.length
+      ? '<div class="vacio" style="padding:22px 10px"><i class="fas fa-circle-check" style="color:var(--ok)"></i><h3>Nada por aprobar</h3><p>Cuando un agente pida un boost, aparece acá.</p></div>'
       : '<p class="cp-nota" style="margin-top:0">Al aprobar se descuenta uno de su paquete. Después aplicalo en InfoCasas (el botón abre el aviso).</p>' +
         _pedBoost.map(function(p, i){
           var x = boostTipo(p.tipo), b = _boosts[p.agenteUid], lib = boostLibres(b, p.tipo);
@@ -4094,7 +4172,7 @@
             '</div></div><div class="bo-acc">' +
             '<button class="bd-btn" onclick="rechazarPedidoBoost('+i+')"><i class="fas fa-xmark"></i> Rechazar</button>' +
             '<button class="bd-btn pri" onclick="aprobarPedidoBoost('+i+')"'+(lib?'':' disabled')+'><i class="fas fa-check"></i> Aprobar</button></div></div>';
-        }).join('');
+        }).join('')) + sinVer + comprobar;
     abrirPanel('Pedidos de boosts de InfoCasas', cuerpo, null);
   }
   async function aprobarPedidoBoost(i){
@@ -4142,6 +4220,8 @@
   window.panelPedidosBoost = panelPedidosBoost;
   window.aprobarPedidoBoost = aprobarPedidoBoost;
   window.rechazarPedidoBoost = rechazarPedidoBoost;
+  window.abrirAvisoIC = abrirAvisoIC;
+  window.comprobarDestacadosIC = comprobarDestacadosIC;
 </script>
 <style>
   .bo-lista{border:1px solid var(--line);border-radius:12px;overflow:hidden}
@@ -4170,6 +4250,10 @@
   .bo-card .bo-ped{border-bottom:1px solid var(--line-2)}
   .bo-acc{display:flex;gap:8px;padding:10px 13px;background:var(--paper)}
   .bo-acc .bd-btn{flex:1;justify-content:center}
+  .bo-est.gris{background:var(--paper);color:var(--muted)}
+  .bo-dest{background:#1b7a52}
+  .bo-abrir{flex:none;align-self:center;font-size:.76rem;padding:6px 10px}
+  .bo-hoy{font-size:.84rem;font-weight:600;color:var(--ink);margin:4px 0 8px}
 </style>
 <!-- Registro del token para push. Faltaba en esta página: sin esto el
      agente que solo usa esta pantalla nunca queda registrado y no recibe avisos. -->

@@ -30,6 +30,7 @@ const crypto = require("crypto");   // firma HMAC del callback de Casas y Más
 const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const axios = require("axios");
+const ICD = require("./ic-destacados");   // destacados de InfoCasas (Black, Gold) y Boosts
 
 admin.initializeApp();
 
@@ -5500,14 +5501,17 @@ const IC_ESTADOS_INACTIVOS = ["1", "5", "7"];
 /* Lee todos los avisos. Según la documentación de InfoCasas, "next" es el
    NÚMERO de la página siguiente (no una dirección) y page_size cambia cuántos
    vienen por página. La primera versión esperaba una dirección y se quedaba en
-   la primera página: leía 10 de 44. */
-async function icLeerTodosLosAvisos() {
+   la primera página: leía 10 de 44.
+   conProductos: cada aviso trae sus productos activos (destacados, etiquetas)
+   con show-products=1, como explicó InfoCasas (ver ic-destacados.js). */
+async function icLeerTodosLosAvisos({ conProductos = false } = {}) {
   const TAM = 100;
+  const PROD = conProductos ? "show-products=1&" : "";
   const avisos = [];
   const vistos = new Set();
   let total = null;
   let conTam = true;
-  let ruta = `/listing?page_size=${TAM}`;
+  let ruta = `/listing?${PROD}page_size=${TAM}`;
   for (let pagina = 0; ruta && pagina < 60; pagina++) {
     // Con reintento si la API pide esperar (429): esta lista la usa también la
     // publicación para no duplicar avisos, y un 429 ahí la frenaría.
@@ -5515,7 +5519,7 @@ async function icLeerTodosLosAvisos() {
     if (!r.ok && pagina === 0 && conTam && r.status !== 429) {
       // Si no aceptan page_size, se sigue con el tamaño de página de ellos.
       conTam = false;
-      ruta = "/listing";
+      ruta = conProductos ? "/listing?show-products=1" : "/listing";
       r = await icFetchConReintento(ruta, { conCookie: true });
     }
     if (!r.ok) {
@@ -5542,6 +5546,7 @@ async function icLeerTodosLosAvisos() {
         listingId: listingId || null,
         codigo: cod != null && String(cod).trim() ? String(cod).trim() : null,
         estado: x.status != null ? String(x.status) : "",
+        ...(conProductos ? { productos: ICD.productosDe(x) } : {}),
       });
     }
     ruta = null;
@@ -5550,12 +5555,13 @@ async function icLeerTodosLosAvisos() {
     const sig = Array.isArray(d) ? null : d.next;
     if (sig != null && sig !== false && String(sig) !== "" && nuevos) {
       if (/^\d+$/.test(String(sig))) {
-        ruta = "/listing?" + (conTam ? `page_size=${TAM}&` : "") + `page=${sig}`;
+        ruta = "/listing?" + PROD + (conTam ? `page_size=${TAM}&` : "") + `page=${sig}`;
       } else if (String(sig).includes("?")) {
         // Por si algún día devuelven una dirección completa en vez del número.
         try {
           const u = new URL(String(sig), IC_API_BASE);
           u.searchParams.delete("_");
+          if (conProductos) u.searchParams.set("show-products", "1");
           ruta = "/listing?" + u.searchParams.toString();
         } catch (e) { ruta = null; }
       }
@@ -6288,13 +6294,14 @@ exports.estadoPortales = onCall(async (request) => {
      iniciar sesión (la web la necesita así), y llevaba los nombres de quienes
      consultaron en Casas y Más. portalesAt sigue en la propiedad: borrarlo, como
      hacen los envíos a los portales, invalida la copia.
-     v:3 trae el estado real del aviso en InfoCasas; v:4, su nivel de destacado. */
+     v:3 trae el estado real del aviso en InfoCasas; v:4, su nivel de destacado;
+     v:5, el destacado leído de sus productos (Black, Gold). */
   const cacheRef = db.collection("portalesCache").doc(propertyId);
   if (!forzar && cacheAt && Date.now() - cacheAt < 30 * 60 * 1000) {
     try {
       const c = await cacheRef.get();
       const datos = c.exists ? (c.data() || {}).datos : null;
-      if (datos && datos.v === 4) return { ...datos, cacheado: true, consultadoAt: p.portalesAt };
+      if (datos && datos.v === 5) return { ...datos, cacheado: true, consultadoAt: p.portalesAt };
     } catch (e) { logger.warn(`estadoPortales ${propertyId}: no se pudo leer la copia`, e.message); }
   }
 
@@ -6420,7 +6427,7 @@ exports.estadoPortales = onCall(async (request) => {
     out.casasymas = { publicado: false, eliminado: true };
   }
 
-  out.v = 4;
+  out.v = 5;
   /* Con una tarea de InfoCasas todavía en proceso no se guarda en caché: si el
      aviso de que terminó no llegara, el modal diría "Actualizando" media hora. */
   const tareaEnCurso = !!(out.infocasas && out.infocasas.tarea &&
@@ -6435,6 +6442,14 @@ exports.estadoPortales = onCall(async (request) => {
     } catch (e) { logger.warn("estadoPortales: no se pudo cachear", e.message); }
   } else if (Object.keys(resumen).length) {
     try { await pSnap.ref.update(resumen); } catch (e) { /* el repaso diario la pone al día */ }
+  }
+  /* Boosts: un Destacado Black o Gold aprobado queda "activo en InfoCasas" en
+     cuanto el aviso lo muestra (y "terminado" cuando deja de mostrarlo). */
+  const dq = out.infocasas && out.infocasas.portal && out.infocasas.portal.destaque;
+  const nivelesHoy = dq && dq.fuente === "productos" ? (dq.niveles || [dq.nivel]) : null;
+  if (nivelesHoy && (nivelesHoy.some((n) => ICD.NIVELES_BOOST.includes(n)) || ICD.NIVELES_BOOST.includes(p.icDestacado))) {
+    try { await ICD.sincronizarBoosts({ db, crearNotificacion, logger }, propertyId, nivelesHoy, p); }
+    catch (e) { logger.warn(`estadoPortales ${propertyId}: boosts`, e.message); }
   }
 
   return { ...out, cacheado: false, consultadoAt: new Date().toISOString() };
@@ -14037,10 +14052,12 @@ function icEnMercado(p) {
   return ["available", "reserved"].includes(String((p && p.status) || "available")) && !(p && p.cierreConfirmado === true);
 }
 
-/* Nivel de destacado del aviso en InfoCasas, si su API lo informa. La
-   documentación no dice cómo se llama el campo, así que se prueban los nombres
-   habituales y solo se aceptan valores simples (texto, número o sí/no). Si no
-   viene nada, el modal muestra "Sin dato": no se inventa. */
+/* Nivel de destacado del aviso en InfoCasas. Primero, lo que InfoCasas
+   confirmó (10/12/2026): los productos activos del aviso, en
+   "assigned_products" (ver ic-destacados.js). Si el aviso no los trae, se
+   prueban los nombres de campo habituales y solo se aceptan valores simples
+   (texto, número o sí/no). Si no viene nada, el modal muestra "Sin dato": no
+   se inventa. */
 const IC_DESTAQUE_CLAVES = ["highlight_level", "highlightLevel", "highlight", "highlighted", "is_highlighted", "featured", "is_featured",
   "destacado", "destacada", "nivel_destaque", "publication_plan", "publicationPlan"];
 const IC_DESTAQUE_TEXTO = { superhighlighted: "Súper destacado", super_highlighted: "Súper destacado", superdestacado: "Súper destacado",
@@ -14048,6 +14065,8 @@ const IC_DESTAQUE_TEXTO = { superhighlighted: "Súper destacado", super_highligh
   basic: "Común", simple: "Común", standard: "Común", normal: "Común", free: "Común", none: "Común" };
 function icNivelDestaque(o) {
   if (!o || typeof o !== "object") return null;
+  const porProductos = ICD.nivelPorProductos(ICD.productosDe(o));
+  if (porProductos) return porProductos;
   for (const k of IC_DESTAQUE_CLAVES) {
     let v = o[k];
     if (v && typeof v === "object" && !Array.isArray(v)) v = v.name != null ? v.name : (v.label != null ? v.label : (v.type != null ? v.type : v.level));
@@ -14105,6 +14124,12 @@ function resumenPortales(p, out) {
   const c = out && out.casasymas;
   if (c && typeof c.activaEnPortal === "boolean" && c.activaEnPortal !== p.cymEnPortal) r.cymEnPortal = c.activaEnPortal;
   if (c && c.activaEnPortal === true && !!c.destacada !== !!p.cymDestacada) r.cymDestacada = !!c.destacada;
+  // El destacado de InfoCasas, solo si vino de sus productos (el dato confirmado).
+  const dq = out && out.infocasas && out.infocasas.portal && out.infocasas.portal.destaque;
+  if (dq && dq.fuente === "productos" && dq.nivel !== p.icDestacado) {
+    r.icDestacado = dq.nivel;
+    r.icDestacadoAt = new Date().toISOString();
+  }
   return r;
 }
 
@@ -14236,8 +14261,35 @@ async function repasarEstadoPortales() {
 }
 exports.refrescarEstadoPortales = onSchedule(
   { schedule: "50 5 * * *", timeZone: "America/Montevideo", timeoutSeconds: 540 },
-  async () => { await repasarEstadoPortales(); },
+  async () => {
+    await repasarEstadoPortales();
+    // Destacados de InfoCasas (Black, Gold) y Boosts: una lectura de la lista con productos.
+    try {
+      const r = await icRepasarDestacados();
+      logger.info(r.ok
+        ? `refrescarEstadoPortales: InfoCasas tiene ${r.destacadas.length} destacadas; ${r.cambios} cambios; boosts ${r.aplicados} activos y ${r.terminados} terminados.`
+        : "refrescarEstadoPortales: InfoCasas no informó los productos de los avisos.");
+    } catch (e) { logger.error("refrescarEstadoPortales (destacados IC):", e); }
+  },
 );
+
+/* Destacados de InfoCasas de todas las propiedades (ver ic-destacados.js). */
+function icRepasarDestacados() {
+  return ICD.repasarDestacados({ db, leerAvisos: icLeerTodosLosAvisos, crearNotificacion, logger });
+}
+
+/* Botón "Comprobar en InfoCasas" del panel de pedidos de Boosts (Dirección):
+   lo mismo que hace el repaso de la madrugada, en el momento. Devuelve las
+   propiedades destacadas y cuántos boosts quedaron activos o terminados. */
+exports.destacadosInfocasas = onCall({ timeoutSeconds: 120 }, async (request) => {
+  await exigirDireccion(request, "Solo la Dirección comprueba los destacados de InfoCasas.");
+  try {
+    return await icRepasarDestacados();
+  } catch (e) {
+    logger.warn("destacadosInfocasas:", e.message);
+    return { ok: false, mensaje: "InfoCasas no respondió. Probá de nuevo en unos minutos." };
+  }
+});
 
 // =====================================================================
 // ============ VITRINA PÚBLICA ========================================
