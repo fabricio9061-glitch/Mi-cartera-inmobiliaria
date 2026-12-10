@@ -127,7 +127,7 @@
   // Tipos que crea el servidor junto con su aviso en la campanita.
   const _TIPOS_CAMPANITA = new Set(['ml_lead', 'consulta_infocasas', 'lead_portal', 'crm_seguimiento', 'crm_pausa',
     'vencimiento_alquiler', 'ficha_incompleta', 'despublicar_confirmar', 'baja_resuelta', 'propiedad_reservada',
-    'destacado_vencido', 'portal_publicada', 'portal_sin_cupo', 'portal_error', 'ml_error', 'refresh_token',
+    'destacado_vencido', 'boost_aplicado', 'portal_publicada', 'portal_sin_cupo', 'portal_error', 'ml_error', 'refresh_token',
     'authorization_code', 'retiro', 'retiro_estado', 'admin_pendiente', 'postulacion', 'revision_rechazada', 'info',
     'cierre_pendiente', 'revision_aprobada', 'revision_corregida', 'crm_consultas', 'canje', 'canje_estado', 'documento_corregido']);
   function pushEnPrimerPlano(p) {
@@ -1619,7 +1619,13 @@
       }
       case 'destacado_vencido':
         Object.assign(m, { ic: 'fa-star', col: 'ambar', titulo: 'Terminó un destacado', ctx: prop, txt: n.text || '' });
-        m.ir = alProp;
+        // El de un boost de InfoCasas lleva a Portales, donde se ve el destacado de hoy.
+        m.ir = n.userName === 'InfoCasas' ? portales('infocasas') : alProp;
+        break;
+      case 'boost_aplicado':
+        // El servidor vio en InfoCasas el Destacado Black o Gold que la Dirección aprobó.
+        Object.assign(m, { ic: 'fa-rocket', col: 'verde', titulo: 'Boost activo en InfoCasas', ctx: prop, txt: n.text || '' });
+        m.ir = portales('infocasas');
         break;
       case 'cierre_pendiente': {
         // Un agente cerró una venta o un alquiler y lo cargó en el Mapa de cierres:
@@ -3450,10 +3456,19 @@
   /* ---------- Nivel de destacado en cada portal ----------
      Mercado Libre: el tipo de aviso (Plata, Oro, Oro Premium), de estadoML.
      Casas y Más: si el aviso está destacado (su API dice sí o no).
-     InfoCasas: lo que diga el aviso, si su API lo informa (estadoPortales lo
-     busca en el aviso); si no lo informa, "Sin dato".
-     Devuelve { texto, tono, nota }: tono pinta la insignia (oro, plata, si, no, nd). */
+     InfoCasas: Destacado Black, Destacado Gold o Común, según los productos
+     activos del aviso (estadoPortales los lee). Queda guardado en la propiedad
+     (icDestacado): mientras consulta, o si InfoCasas no contesta, se muestra eso.
+     Devuelve { texto, tono, nota }: tono pinta la insignia (black, oro, plata, si, no, nd). */
   const ML_NIVEL_TONO = { gold_premium: 'oro', gold_pro: 'oro', gold: 'oro', gold_special: 'plata', silver: 'plata', bronze: 'bronce', free: 'no' };
+  const IC_NIVEL = {
+    black: { texto: 'Destacado Black', corto: 'Black', tono: 'black' },
+    gold: { texto: 'Destacado Gold', corto: 'Gold', tono: 'oro' },
+    destacado: { texto: 'Destacado', corto: 'Destacada', tono: 'si' },
+    comun: { texto: 'Común (sin destacar)', corto: 'Común', tono: 'no' }
+  };
+  // Ícono de la insignia: corona para Black (como en los Boosts), estrella para los demás destacados.
+  function iconoNivel(tono) { return tono === 'black' ? 'fa-crown' : (tono === 'oro' || tono === 'si') ? 'fa-star' : ''; }
   function nivelDestacado(key) {
     const p = properties.find(x => x.id === mlModalPropId) || {};
     if (key === 'ml') {
@@ -3466,10 +3481,22 @@
     if (key === 'infocasas') {
       if (!p.icListingId || p.icEstado === 'eliminado') return { texto: 'No publicada', tono: 'nd' };
       const real = _portalesData && _portalesData.infocasas && _portalesData.infocasas.portal;
-      if (!_portalesData) return { texto: 'Consultando…', tono: 'nd' };
+      if (real && (real.estado === 'no_esta' || real.estado === 'eliminada')) return { texto: 'Sin dato', tono: 'nd', nota: 'InfoCasas ya no tiene este aviso.' };
       const dq = real && real.destaque;
-      if (!dq) return { texto: 'Sin dato', tono: 'nd', nota: 'InfoCasas no informa el nivel de destacado por su API.' };
-      return { texto: dq.texto, tono: dq.destacada === false ? 'no' : 'si' };
+      if (dq && IC_NIVEL[dq.nivel]) {
+        const otros = Array.isArray(dq.otros) && dq.otros.length ? 'También tiene: ' + dq.otros.join(', ') + '.' : '';
+        return { texto: dq.texto || IC_NIVEL[dq.nivel].texto, tono: IC_NIVEL[dq.nivel].tono, nota: otros };
+      }
+      if (dq) return { texto: dq.texto, tono: dq.destacada === false ? 'no' : 'si' };
+      // Sin respuesta todavía (o sin el dato): lo último que se supo.
+      const g = IC_NIVEL[p.icDestacado];
+      if (g) {
+        const d = p.icDestacadoAt ? new Date(p.icDestacadoAt) : null;
+        const cuando = d && !isNaN(d) ? ', el ' + d.toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }).replace('.', '') : '';
+        return { texto: g.texto, tono: g.tono, nota: 'Lo último que informó InfoCasas' + cuando + '.' };
+      }
+      if (!_portalesData) return { texto: 'Consultando…', tono: 'nd' };
+      return { texto: 'Sin dato', tono: 'nd', nota: 'InfoCasas no informó el destacado de este aviso.' };
     }
     if (key === 'casasymas') {
       if (!p.cymId || p.cymEstado === 'eliminado' || p.cymEstado === 'error') return { texto: 'No publicada', tono: 'nd' };
@@ -3482,7 +3509,7 @@
   }
   function nivelDestacadoHtml(key) {
     const n = nivelDestacado(key);
-    return `<span class="pm-nivel ${n.tono}"${n.nota ? ` title="${mvEsc(n.nota)}"` : ''}><i class="fas ${n.tono === 'oro' || n.tono === 'si' ? 'fa-star' : 'fa-award'}"></i>${mvEsc(n.texto)}</span>`;
+    return `<span class="pm-nivel ${n.tono}"${n.nota ? ` title="${mvEsc(n.nota)}"` : ''}><i class="fas ${iconoNivel(n.tono) || 'fa-award'}"></i>${mvEsc(n.texto)}</span>`;
   }
   // El destacado de la web propia (Recompensas → destacados), con su vencimiento.
   function webDestacado(p) {
@@ -4123,7 +4150,12 @@
           real.precio != null && { k: 'Precio', v: num(real.precio), ok: !dp, nota: dp ? `En la ficha: ${num(dp.crm)}` : 'Igual a la ficha' },
           real.fotos != null && { k: 'Fotos', v: `${real.fotos} de ${real.fotosCrm != null ? real.fotosCrm : (p.images || []).length}`, ok: !df, nota: df ? 'Faltan fotos' : 'Todas' },
           { k: 'Título', v: dt ? String(dt.infocasas || '') : 'Igual a la ficha', ok: !dt, nota: dt ? 'Distinto' : 'Al día' },
-          { k: 'Destacado', v: real.destaque ? real.destaque.texto : 'Sin dato', ok: null, nota: real.destaque ? '' : 'InfoCasas no lo informa' }
+          (() => {
+            // Black, Gold o Común; abajo, los otros productos que tenga (una etiqueta, por ejemplo).
+            const nv = nivelDestacado('infocasas'), dq = real.destaque;
+            const otros = dq && Array.isArray(dq.otros) && dq.otros.length ? 'También: ' + dq.otros.join(', ') : '';
+            return { k: 'Destacado', v: nv.texto, ok: null, nota: otros || (dq ? '' : (nv.nota || 'InfoCasas no lo informó')) };
+          })()
         ];
         difs.filter(x => IC_CAMPO[x.campo]).forEach(x => cfg.cliente.push(x.campo === 'descripcion'
           ? { k: 'Descripción', v: 'Distinta a la ficha', ok: false, nota: '' }
@@ -5797,7 +5829,7 @@
     'codigo', 'PROPERTY_CODE', 'icListingId', 'icEstado', 'icFrPropertyId', 'infocasasUrl', 'cymId', 'cymEstado',
     // Lo que usa la tarjeta del agente: tipo (VENTA · CASA) y la barra de Portales.
     // Sin esto, la tarjeta del primer instante salía más pobre que la real.
-    'realEstateType', 'asociado', 'mlStatus', 'mlListingType', 'icEstadoPortal',
+    'realEstateType', 'asociado', 'mlStatus', 'mlListingType', 'icEstadoPortal', 'icDestacado',
     'cymEnPortal', 'cymDestacada', 'cymPausadaPorReserva'];
   let _vitrinaDeCache = false, _vitrinaT = null;
   // Nombres de propietarios de la copia recordada: el chip los usa hasta que
@@ -8725,12 +8757,17 @@
     return { txt: 'Publicada', tono: 'ok' };
   }
   // Nivel de destacado de cada portal con lo que la propiedad ya tiene guardado
-  // (el mismo criterio que el modal de Portales). InfoCasas no lo guarda en la
-  // propiedad, así que su chip no lleva nivel.
+  // (el mismo criterio que el modal de Portales). El de InfoCasas (Black, Gold o
+  // Común) lo guarda el servidor al consultar el aviso y cada madrugada.
   function tgNivel(p, clave) {
     if (clave === 'ml') {
       if (!p.mlItemId || p.mlStatus === 'closed' || !p.mlListingType) return null;
       return { texto: mlListingTypeName(p.mlListingType), tono: ML_NIVEL_TONO[p.mlListingType] || 'plata' };
+    }
+    if (clave === 'infocasas') {
+      const n = IC_NIVEL[p.icDestacado];
+      if (!n || !p.icListingId || p.icEstado === 'eliminado' || p.icEstadoPortal === 'no_esta' || p.icEstadoPortal === 'eliminada') return null;
+      return { texto: n.corto, tono: n.tono };
     }
     if (clave === 'casasymas') {
       if (!p.cymId || p.cymEstado === 'eliminado' || p.cymEstado === 'error' || typeof p.cymDestacada !== 'boolean') return null;
@@ -8746,7 +8783,7 @@
     return `<button type="button" class="tg-chip${marca}" onclick="openMLModal('${id}',{portal:'${clave}'})" aria-label="${mvEsc(aria)}" title="${nombre}">` +
       `<span class="tg-sig"><span class="tg-sg ${sigla.toLowerCase()}">${sigla}</span><span class="tg-punto" style="background:${TG_PUNTO[e.tono] || TG_PUNTO.nada}"></span></span>` +
       `<span class="tg-est${marca}${apagado}">${mvEsc(e.txt)}</span>` +
-      (n ? `<span class="tg-nivel ${n.tono}">${n.tono === 'oro' || n.tono === 'si' ? '<i class="fas fa-star" aria-hidden="true"></i>' : ''}${mvEsc(n.texto)}</span>` : '') +
+      (n ? `<span class="tg-nivel ${n.tono}">${iconoNivel(n.tono) ? `<i class="fas ${iconoNivel(n.tono)}" aria-hidden="true"></i>` : ''}${mvEsc(n.texto)}</span>` : '') +
       `</button>`;
   }
   // La flechita de "Portales" pliega o despliega los chips de los portales. Vale
@@ -8826,7 +8863,7 @@
       `<i class="fas fa-chevron-down" aria-hidden="true"></i>` +
       `<span class="tg-mini" aria-hidden="true">${[ml, ic, cm].map(e => `<span style="background:${TG_PUNTO[e.tono] || TG_PUNTO.nada}"></span>`).join('')}</span></button>` +
       `<button type="button" class="tg-ver" onclick="openMLModal('${id}')">Ver detalle<i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>` +
-      `<div class="tg-chips">${tgChip(id, 'ml', 'ML', 'Mercado Libre', ml, tgNivel(p, 'ml'))}${tgChip(id, 'infocasas', 'IC', 'InfoCasas', ic)}${tgChip(id, 'casasymas', 'CM', 'Casas y Más', cm, tgNivel(p, 'casasymas'))}</div>` +
+      `<div class="tg-chips">${tgChip(id, 'ml', 'ML', 'Mercado Libre', ml, tgNivel(p, 'ml'))}${tgChip(id, 'infocasas', 'IC', 'InfoCasas', ic, tgNivel(p, 'infocasas'))}${tgChip(id, 'casasymas', 'CM', 'Casas y Más', cm, tgNivel(p, 'casasymas'))}</div>` +
       aviso +
       `<div class="tg-acts">` +
       `<button type="button" class="tg-b tg-pri" onclick="openPropertyFormTab('${id}')"><i class="fas fa-pen" aria-hidden="true"></i>Editar</button>` +

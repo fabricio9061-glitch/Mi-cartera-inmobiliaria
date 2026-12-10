@@ -9,6 +9,9 @@
                           Dirección lo aprueba (suma un usado) o lo rechaza.
    El boost se aplica a mano en InfoCasas. Las reglas (firestore.rules) no dejan
    pedir sobre una propiedad ajena ni pedir si no le quedan.
+   Un Destacado Black o Gold aprobado pasa a "Activo en InfoCasas" cuando el
+   servidor ve ese destacado en el aviso (aplicadoAt) y a "Terminó" cuando deja
+   de verse (terminadoAt). Lo marca functions/ic-destacados.js.
    Este archivo lo carga index.html DESPUÉS de app.js: usa sus globales
    (properties, showToast, closeSideMenu, mvEsc) cuando están.
    ========================================================================== */
@@ -46,6 +49,17 @@
     var d = Math.floor((Date.now() - new Date(iso)) / 86400000);
     if (isNaN(d)) return '';
     return d <= 0 ? 'hoy' : d === 1 ? 'ayer' : 'hace ' + d + ' días';
+  }
+  function dia(iso) {
+    var d = new Date(iso);
+    return isNaN(d) ? '' : d.toLocaleDateString('es-UY', { day: 'numeric', month: 'short' }).replace('.', '');
+  }
+  // Cómo va el pedido: [texto, color, detalle]. Black y Gold se comprueban en InfoCasas.
+  function estadoDe(p) {
+    if (p.estado === 'aprobado' && p.terminadoAt) return ['Terminó', 'gris', 'Estuvo activo' + (p.aplicadoAt ? ' del ' + dia(p.aplicadoAt) : '') + ' al ' + dia(p.terminadoAt)];
+    if (p.estado === 'aprobado' && p.aplicadoAt) return ['Activo en InfoCasas', 'ok', 'Desde el ' + dia(p.aplicadoAt)];
+    if (p.estado === 'aprobado' && (p.tipo === 'black' || p.tipo === 'gold')) return ['Aprobado', 'ok', 'Todavía no se ve en InfoCasas'];
+    return ({ pendiente: ['Por aprobar', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'mal'], cancelado: ['Cancelado', 'gris'] })[p.estado] || [p.estado, 'gris'];
   }
 
   function cortar() { unsubs.forEach(function (f) { try { f(); } catch (e) { } }); unsubs = []; paquete = null; pedidos = []; }
@@ -128,9 +142,10 @@
     }).join('');
     var hist = pedidos.slice(0, 15).map(function (p) {
       var x = tipo(p.tipo);
-      var e = { pendiente: ['Por aprobar', 'warn'], aprobado: ['Aprobado', 'ok'], rechazado: ['Rechazado', 'mal'], cancelado: ['Cancelado', 'gris'] }[p.estado] || [p.estado, 'gris'];
+      var e = estadoDe(p);
       return '<div class="bic-p"><i class="fas ' + x.i + ' bic-ic bic-' + esc(p.tipo) + '"></i><div class="bic-tx"><b>' + esc(x.t) + '</b>' +
         '<small>' + esc(p.propertyTitle || 'Propiedad') + (p.creadoAt ? ' · ' + hace(p.creadoAt) : '') + '</small>' +
+        (e[2] ? '<small>' + esc(e[2]) + '</small>' : '') +
         (p.motivo ? '<small class="bic-mot">' + esc(p.motivo) + '</small>' : '') + '</div>' +
         '<span class="bic-e ' + e[1] + '">' + esc(e[0]) + '</span>' +
         (p.estado === 'pendiente' ? '<button type="button" class="bic-x" title="Cancelar el pedido" onclick="BoostsIC._cancelar(\'' + esc(p._id) + '\')"><i class="fas fa-xmark"></i></button>' : '') +
