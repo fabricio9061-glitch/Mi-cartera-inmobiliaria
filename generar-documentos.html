@@ -4924,7 +4924,7 @@
       // "Al firmar" queda a la vista aunque este rol no haga cartas en blanco: si es
       // una carta, es el momento que está marcado.
       var sc = document.getElementById('segCarta'); if(sc) sc.hidden = false;
-      var ph = document.getElementById('propHint'); if(ph) ph.textContent = 'La dirección que se cargó al registrar la reserva.';
+      var ph = document.getElementById('propHint'); if(ph) ph.textContent = (c.tipo === 'carta' && !c.reciboId) ? 'La dirección que se cargó en el Mapa de cierres.' : 'La dirección que se cargó al registrar la reserva.';
       f.classList.add('comp-fijo');
       f.querySelectorAll('input, select, textarea, button').forEach(function(e){ if(e.id !== 'genBtn') e.disabled = true; });
     }
@@ -4932,7 +4932,9 @@
       var n = document.getElementById('compNota'), c = _comp;
       if(!n || !c) return;
       var h = '<i class="fas fa-lock" aria-hidden="true"></i><div>' + (c.tipo === 'carta'
-        ? '<b>Carta de pago emitida al confirmar la firma</b> en el Mapa de cierres, con los datos del recibo de la seña.'
+        ? (c.reciboId
+          ? '<b>Carta de pago emitida en el Mapa de cierres</b>, con los datos del recibo de la seña.'
+          : '<b>Carta de pago emitida en el Mapa de cierres</b>, con los datos que se cargaron ahí.')
         : '<b>Recibo emitido al registrar la reserva</b> en el Mapa de cierres. Los datos salen de ahí: si algo está mal, corregí la reserva en el mapa y el recibo se actualiza.');
       if(esAdmin) h += ' Para hacer uno distinto, <a href="generar-documentos.html">empezá uno en blanco</a>.';
       n.innerHTML = h + '</div>';
