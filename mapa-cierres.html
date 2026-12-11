@@ -338,6 +338,10 @@
     /* Carta de pago al confirmar la firma */
     .conf-carta{ margin-top:14px; }
     .conf-carta-nota{ font-size:.78rem; color:var(--muted); margin-top:12px; line-height:1.45; }
+    /* Carta de pago de un cierre ya firmado */
+    .carta-desde{ margin-top:14px; line-height:1.55; }
+    #cartaCampos{ margin-top:14px; }
+    #cartaCampos[hidden], #cartaFechaSenaWrap[hidden]{ display:none; }
     @media (max-width:640px){
       .reg-pag-row{ grid-template-columns:82px minmax(0,1fr) 40px; grid-template-areas:"t n n" "c c x"; }
       /* Cada persona ocupa dos renglones: una línea las separa. */
@@ -645,6 +649,62 @@
       <div class="mf">
         <button type="button" class="btn btn-ghost" onclick="cerrarConfirmar()">Cancelar</button>
         <button type="button" class="btn btn-gold" id="confSave" onclick="guardarConfirmacion()"><i class="fas fa-check"></i> Confirmar firma</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Carta de pago de un cierre ya firmado (solo la Dirección): con los datos del
+       recibo de la seña si lo tiene; si no, se carga quién pagó y la comisión. -->
+  <div class="overlay" id="cartaModal" aria-hidden="true">
+    <div class="modal modal-conf" role="dialog" aria-modal="true" aria-labelledby="cartaTitulo">
+      <div class="mh">
+        <div>
+          <h2 id="cartaTitulo">Carta de pago</h2>
+          <p class="sub">Declara que la comisión quedó paga. Se abre lista para descargar, imprimir o mandar.</p>
+        </div>
+        <button type="button" class="x" onclick="cerrarCarta()" aria-label="Cerrar"><i class="fas fa-xmark"></i></button>
+      </div>
+      <div class="mb">
+        <div class="conf-res" id="cartaRes"></div>
+        <p class="resumen carta-desde" id="cartaDesdeRecibo" hidden></p>
+        <p class="conf-carta-nota" id="cartaAviso" hidden></p>
+        <div id="cartaCampos" hidden>
+          <div class="fg">
+            <label>¿Quién pagó la comisión?</label>
+            <div id="cartaPagadores"></div>
+            <datalist id="cartaPagSug"></datalist>
+            <button type="button" class="b-add2" onclick="agregarPagadorCarta()"><i class="fas fa-plus"></i> Agregar otra persona</button>
+            <small class="hint" id="cartaPagHint">Si pagaron entre varios, agregalos a todos. La cédula es opcional.</small>
+          </div>
+          <div class="fg">
+            <label for="cartaParte" id="cartaParteLbl">Comisión del comprador (%)</label>
+            <input class="inp" type="number" id="cartaParte" min="0" step="0.1" inputmode="decimal" oninput="pintarCarta()">
+          </div>
+          <label class="chk"><input type="checkbox" id="cartaIva" checked onchange="pintarCarta()"> Cobrar IVA (22%) sobre la comisión</label>
+          <div class="fg mt">
+            <label for="cartaSena">Seña que había dejado <small>(opcional)</small></label>
+            <div class="precio-in"><span class="pre" id="cartaSenaMon">US$</span><input type="number" id="cartaSena" min="0" step="1" inputmode="decimal" oninput="pintarCarta()"></div>
+            <small class="hint">Si dejó seña antes de firmar, poné cuánto: la carta dice que pagó esa parte antes y el resto al firmar.</small>
+          </div>
+          <div class="fg" id="cartaFechaSenaWrap" hidden>
+            <label for="cartaFechaSena">Fecha de la seña</label>
+            <input type="date" id="cartaFechaSena">
+          </div>
+          <div class="resumen rec-res" id="cartaResumen" hidden></div>
+          <div class="fg mt">
+            <label for="cartaDir">Dirección en la carta</label>
+            <input type="text" id="cartaDir" placeholder="Calle y número, barrio" autocomplete="off">
+          </div>
+        </div>
+        <div class="fg mt">
+          <label for="cartaFecha">Fecha del pago</label>
+          <input type="date" id="cartaFecha">
+          <small class="hint">La de la firma, cuando se saldó la comisión.</small>
+        </div>
+      </div>
+      <div class="mf">
+        <button type="button" class="btn btn-ghost" onclick="cerrarCarta()">Cancelar</button>
+        <button type="button" class="btn btn-gold" id="cartaSave" onclick="emitirCarta()"><i class="fas fa-file-invoice"></i> Emitir la carta de pago</button>
       </div>
     </div>
   </div>
@@ -1313,6 +1373,10 @@
       // Recibo de la seña y carta de pago (Recursos, con los datos fijos).
       if (veComprobantes(p) && c.reciboId) acc += '<a class="b ic" href="' + esc(urlComprobante(c.reciboId)) + '" title="Recibo de la seña" aria-label="Recibo de la seña"><i class="fas fa-receipt"></i></a>';
       if (veComprobantes(p) && c.cartaId) acc += '<a class="b ic" href="' + esc(urlComprobante(c.cartaId)) + '" title="Carta de pago" aria-label="Carta de pago"><i class="fas fa-file-invoice"></i></a>';
+      // Los que faltan se emiten desde acá: el recibo de una reserva con seña que se
+      // guardó sin él, y la carta de pago de un cierre ya firmado que no la tiene.
+      if (puedeEmitirRecibo(p)) acc += '<button type="button" class="b" onclick="emitirReciboSena(' + id + ')" title="Emitir el recibo de la seña"><i class="fas fa-receipt"></i> Recibo de seña</button>';
+      if (puedeEmitirCarta(p)) acc += '<button type="button" class="b" onclick="abrirCarta(' + id + ')" title="Emitir la carta de pago"><i class="fas fa-file-invoice"></i> Carta de pago</button>';
       if (isAdmin) acc += '<button type="button" class="b gold" onclick="generarRecibo(' + id + ', this)" title="Recibo de comisión en PDF"><i class="fas fa-file-invoice-dollar"></i> Recibo</button>';
       if (puedeEditar(p)) acc += '<button type="button" class="b ic" onclick="openReg(' + id + ')" title="Corregir el cierre" aria-label="Corregir el cierre"><i class="fas fa-pen"></i></button>';
       if (isAdmin) acc += '<button type="button" class="b ic del" onclick="eliminarCierre(' + id + ')" title="Eliminar el cierre" aria-label="Eliminar el cierre"><i class="fas fa-trash-can"></i></button>';
@@ -1503,7 +1567,16 @@
       pintarConfCarta();
       if (!isAdmin) return;   // la carta de pago es de MALAVE: el asociado no la emite
       if (!c.reciboId){
-        if (esReserva(p)){ nota.hidden = false; nota.textContent = c.sinSena ? 'Fue una reserva sin seña, así que no hay recibo: si corresponde, la carta de pago se hace en Recursos → Comisión.' : 'Esta reserva no tiene recibo de la seña en el sistema: si corresponde, la carta de pago se hace en Recursos → Comisión.'; }
+        // Sin recibo de la seña (se cargó cuando ya figuraba vendida o alquilada, fue
+        // sin seña o se guardó sin él): al confirmar se abre la carta para cargar
+        // quién pagó (ver abrirCarta).
+        if (c.cartaId) return;
+        $('confCartaTit').textContent = 'Emitir la carta de pago';
+        $('confCartaTxt').textContent = (esReserva(p) && c.sinSena ? 'Fue una reserva sin seña' : 'No tiene recibo de la seña')
+          + ': al confirmar se abre para cargar quién pagó. Desmarcala si todavía no saldó la comisión.';
+        $('confCarta').checked = true;
+        wrap.hidden = false;
+        pintarConfCarta();
         return;
       }
       let r = null;
@@ -1549,6 +1622,8 @@
         // Si falla, la firma se confirma igual y se avisa.
         let cartaId = '', cartaFallo = null;
         const r = confRecibo;
+        // Sin recibo: la carta se carga en su ventana, después de confirmar.
+        const cartaAparte = !r && isAdmin && !c.cartaId && $('confCarta').checked && !$('confCartaWrap').hidden;
         if (r && $('confCarta').checked && !$('confCartaWrap').hidden){
           const existe = !!c.cartaId;
           const ref = existe ? db.collection('comprobantes').doc(c.cartaId) : db.collection('comprobantes').doc();
@@ -1582,7 +1657,12 @@
           irAComprobante(cartaId, gidVolver, gestOk === false ? 3200 : 1200);
           return;
         }
-        if (cartaFallo) toast('Firma confirmada ✓ pero la carta de pago no se pudo registrar: hacela en Recursos → Comisión.', true);
+        if (cartaAparte){
+          toast('Firma confirmada ✓ Ahora cargá quién pagó la comisión.');
+          abrirCarta(id, gidVolver);
+          return;
+        }
+        if (cartaFallo) toast('Firma confirmada ✓ pero la carta de pago no se pudo registrar: probá con el botón «Carta de pago» de la tarjeta.', true);
         else if (gestOk !== false) toast('Firma confirmada ✓ La propiedad y las gestiones se actualizan solas.');
       }catch(e){
         console.warn('guardarConfirmacion', e);
@@ -1822,6 +1902,7 @@
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if ($('regModal').classList.contains('open')) closeReg();
+      else if ($('cartaModal').classList.contains('open')) cerrarCarta();
       else if ($('refModal').classList.contains('open')) closeRef();
       else if ($('mapaWrap').classList.contains('full')) toggleFull();
     });
@@ -2099,9 +2180,9 @@
       const filas = $('regPagadores').children;
       Array.prototype.forEach.call(filas, r => { r.querySelector('.reg-part-x').hidden = filas.length < 2; });
     }
-    function leerPagadores(){
+    function leerPagadores(cont){
       const out = [];
-      for (const r of document.querySelectorAll('#regPagadores .reg-pag-row')){
+      for (const r of document.querySelectorAll((cont || '#regPagadores') + ' .reg-pag-row')){
         const nombre = r.querySelector('.reg-pag-nom').value.replace(/\s+/g, ' ').trim();
         const ci = r.querySelector('.reg-pag-ci').value.replace(/\s+/g, ' ').trim();
         if (!nombre && !ci) continue;                                     // fila vacía: se ignora
@@ -2273,6 +2354,205 @@
     function irAComprobante(id, gid, demora){ setTimeout(() => { location.href = urlComprobante(id, gid); }, demora || 0); }
     // ¿Puede abrir los comprobantes de este cierre? Los lee el agente del cierre y la Dirección.
     function veComprobantes(p){ return !!(curUser && p && p.cierre && (isAdmin || (p.cierre.agenteUid || p.ownerId) === curUser.uid)); }
+
+    // ---------- Recibo de la seña y carta de pago que faltan ----------
+    // Una reserva con seña que se guardó sin recibo lo emite desde su corrección (el
+    // agente de la reserva o la Dirección). Un cierre ya firmado sin carta de pago
+    // —una venta que se cargó cuando ya figuraba vendida, una reserva sin recibo o
+    // una carta que se desmarcó al confirmar— la emite la Dirección: con los datos
+    // del recibo si lo tiene; si no, cargando quién pagó y la comisión. Queda en
+    // comprobantes/{id} (tipo 'carta', como la que sale al confirmar) y el cierre
+    // guarda su número en cierre.cartaId.
+    function puedeEmitirRecibo(p){ return !!(p && p.cierre && !p._ref && esReserva(p) && !p.cierre.reciboId && !p.cierre.sinSena && puedeEditar(p)); }
+    function puedeEmitirCarta(p){ return !!(isAdmin && p && p.cierre && !p._ref && p.cierreConfirmado === true && !p.cierre.cartaId); }
+    async function emitirReciboSena(id){
+      const p = porId[id];
+      if (!puedeEmitirRecibo(p)) return;
+      await openReg(id);
+      if (!$('regModal').classList.contains('open') || selProp !== p || $('regReciboSec').hidden) return;
+      const on = $('regReciboOn');
+      if (!on.checked && !on.disabled){ on.checked = true; pintarRecibo(); }
+      $('regReciboSec').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      const f = $('regPagadores').querySelector('.reg-pag-nom');
+      if (f && !f.value) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch(e) {} }, 400);
+    }
+
+    let cartaPid = null;       // propiedad de la carta que se está emitiendo
+    let cartaRecibo = null;    // su recibo de la seña, si lo tiene
+    let cartaGid = '';         // la gestión de Clientes, para volver ahí desde la carta
+    let _cartaTk = 0;          // cada apertura: lo que llegue tarde de otra se descarta
+    async function abrirCarta(id, gid){
+      const p = porId[id];
+      if (!puedeEmitirCarta(p)) return;
+      const c = p.cierre, tipo = c.tipo === 'alquiler' ? 'alquiler' : 'venta', tk = ++_cartaTk;
+      cartaPid = id; cartaRecibo = null; cartaGid = gid || '';
+      $('cartaRes').innerHTML = '<div class="t">' + esc(p.title || 'Propiedad') + '</div>'
+        + (tipo === 'venta' ? 'Venta' : 'Alquiler') + ' por <b>' + esc(fmtMoney(c.precio, c.moneda)) + '</b>' + (tipo === 'alquiler' ? ' al mes' : '')
+        + '<br>Agente: <b>' + esc(c.agenteNombre || p.ownerName || 'sin agente') + '</b>'
+        + (c.fecha ? '<br>Firma: <b>' + esc(fmtFecha(c.fecha)) + '</b>' : '');
+      $('cartaFecha').value = /^\d{4}-\d{2}-\d{2}$/.test(c.fecha || '') ? c.fecha : hoyISO();
+      $('cartaDesdeRecibo').hidden = true; $('cartaAviso').hidden = true; $('cartaCampos').hidden = true;
+      const btn = $('cartaSave'); ocupado(btn, false); btn.disabled = true;     // hasta saber si tiene recibo
+      abrirOverlay('cartaModal');
+      let r = null, fallo = false;
+      if (c.reciboId){
+        try{ const d = await db.collection('comprobantes').doc(c.reciboId).get(); if (d.exists) r = Object.assign({ id: d.id }, d.data()); }
+        catch(e){ console.warn('[mapa] recibo para la carta de pago', e); fallo = true; }
+        if (tk !== _cartaTk) return;
+      }
+      if (r){
+        cartaRecibo = r;
+        const neto = Number(r.comision) || 0, total = neto + (r.conIva ? Math.round(neto * IVA_TASA) : 0);
+        const sena = Number(r.sena) || 0, resto = Math.max(0, total - sena);
+        $('cartaDesdeRecibo').innerHTML = 'Sale del recibo de la seña: a nombre de <b>' + esc(nombresPagadores(r.pagadores)) + '</b>, comisión de <b>' + esc(fmtRedondo(total, r.moneda)) + '</b>'
+          + (sena > 0 ? ' (la seña de ' + esc(fmtRedondo(sena, r.moneda)) + ' y ' + esc(fmtRedondo(resto, r.moneda)) + ' al firmar)' : '') + '.';
+        $('cartaDesdeRecibo').hidden = false;
+      } else {
+        if (fallo){ $('cartaAviso').textContent = 'No se pudo leer el recibo de la seña: cargá los datos acá.'; $('cartaAviso').hidden = false; }
+        prepararCamposCarta(p);
+      }
+      btn.disabled = false;
+    }
+    function cerrarCarta(){ _cartaTk++; cartaPid = null; cartaRecibo = null; cartaGid = ''; cerrarOverlay('cartaModal'); }
+    // Sin recibo: quién pagó, la parte del comprador (o del inquilino) que se cargó
+    // en el cierre, IVA y, si dejó seña antes, cuánto y cuándo.
+    function prepararCamposCarta(p){
+      const c = p.cierre, tipo = c.tipo === 'alquiler' ? 'alquiler' : 'venta';
+      $('cartaPagadores').innerHTML = '';
+      agregarPagadorCarta(null, true);
+      $('cartaPagHint').textContent = (tipo === 'venta' ? 'El comprador' : 'El inquilino') + '. Si pagaron entre varios, agregalos a todos. La cédula es opcional.';
+      $('cartaParteLbl').textContent = tipo === 'venta' ? 'Comisión del comprador (%)' : 'Comisión del inquilino (meses de alquiler)';
+      $('cartaParte').step = tipo === 'venta' ? '0.1' : '0.5';
+      $('cartaParte').value = c.comisionComprador != null && c.comisionComprador !== '' ? c.comisionComprador : DEF_PARTES[tipo][0];
+      $('cartaIva').checked = true;
+      $('cartaSena').value = '';
+      $('cartaSenaMon').textContent = c.moneda === 'UYU' ? '$U' : 'US$';
+      $('cartaFechaSena').value = /^\d{4}-\d{2}-\d{2}$/.test(c.fechaReserva || '') ? c.fechaReserva : '';
+      $('cartaDir').value = direccionRecibo(p);
+      $('cartaCampos').hidden = false;
+      sugerirPagadoresCarta(p);
+      pintarCarta();
+    }
+    function agregarPagadorCarta(d, sinFoco){
+      const row = filaPagador(d);
+      row.querySelector('.reg-pag-nom').setAttribute('list', 'cartaPagSug');
+      row.querySelector('.reg-part-x').setAttribute('onclick', "quitarPagadorCarta('" + row.id + "')");
+      $('cartaPagadores').appendChild(row);
+      pintarQuitarPagadorCarta();
+      if (sinFoco !== true) row.querySelector('.reg-pag-nom').focus();
+      return row;
+    }
+    function quitarPagadorCarta(id){
+      const r = $(id); if (r) r.remove();
+      if (!$('cartaPagadores').children.length) agregarPagadorCarta(null, true);
+      pintarQuitarPagadorCarta();
+    }
+    function pintarQuitarPagadorCarta(){
+      const filas = $('cartaPagadores').children;
+      Array.prototype.forEach.call(filas, r => { r.querySelector('.reg-part-x').hidden = filas.length < 2; });
+    }
+    // Los interesados de la propiedad (sus gestiones) se ofrecen al escribir el nombre.
+    async function sugerirPagadoresCarta(p){
+      const tk = _cartaTk, dl = $('cartaPagSug');
+      dl.innerHTML = '';
+      let gs = [];
+      try{ gs = (await db.collection('gestiones').where('propertyId', '==', p.id).get()).docs.map(d => d.data() || {}); }
+      catch(e){ return; }
+      if (tk !== _cartaTk) return;
+      const nombres = [];
+      gs.forEach(g => { const n = String(g.clientName || '').trim(); if (n && g.rol !== 'propietario' && nombres.indexOf(n) < 0) nombres.push(n); });
+      dl.innerHTML = nombres.map(n => '<option value="' + esc(n) + '"></option>').join('');
+    }
+    function datosCarta(){
+      const p = porId[cartaPid], c = (p && p.cierre) || {}, tipo = c.tipo === 'alquiler' ? 'alquiler' : 'venta';
+      const precio = Number(c.precio) || 0, moneda = c.moneda === 'UYU' ? 'UYU' : 'USD';
+      const v = parseFloat($('cartaParte').value), parte = isNaN(v) ? DEF_PARTES[tipo][0] : v;
+      const neto = precio > 0 ? Math.round(tipo === 'venta' ? precio * parte / 100 : precio * parte) : 0;
+      const conIva = $('cartaIva').checked, iva = conIva ? Math.round(neto * IVA_TASA) : 0, total = neto + iva;
+      const sena = Math.max(0, Math.round(parseFloat($('cartaSena').value) || 0));
+      return { tipo, precio, moneda, parte, neto, conIva, iva, total, sena, resto: Math.max(0, total - sena) };
+    }
+    // La cuenta a la vista: comisión, IVA, la seña de antes y lo que se pagó al firmar.
+    function pintarCarta(){
+      if ($('cartaCampos').hidden || !cartaPid) return;
+      const d = datosCarta(), res = $('cartaResumen'), quien = d.tipo === 'venta' ? 'comprador' : 'inquilino';
+      $('cartaFechaSenaWrap').hidden = !(d.sena > 0);
+      res.hidden = false; res.classList.remove('mal');
+      if (!(d.neto > 0)){
+        res.classList.add('mal');
+        res.innerHTML = 'Con 0 ' + (d.tipo === 'venta' ? '%' : 'meses') + ' para el ' + quien + ' no hay comisión para la carta: poné su parte.';
+        return;
+      }
+      const fila = (t, v, cl) => '<div class="fila' + (cl ? ' ' + cl : '') + '"><span>' + t + '</span><b>' + esc(fmtRedondo(v, d.moneda)) + '</b></div>';
+      const parteTxt = d.tipo === 'venta' ? fmtNum(d.parte) + '% de ' + fmtRedondo(d.precio, d.moneda) : fmtMeses(d.parte) + ' de alquiler';
+      let h = fila('Comisión del ' + quien + ' (' + esc(parteTxt) + ')', d.neto);
+      if (d.conIva) h += fila('IVA 22%', d.iva) + fila('Comisión con IVA', d.total);
+      if (d.sena > d.total){ res.classList.add('mal'); h += '<div class="fila tot"><span>La seña es más que la comisión: revisá el monto.</span></div>'; }
+      else if (d.sena > 0) h += fila('Seña que había dejado', d.sena) + fila('Pagado al firmar', d.resto, 'tot');
+      else h += fila('Pagado al firmar', d.total, 'tot');
+      res.innerHTML = h;
+    }
+    async function emitirCarta(){
+      const id = cartaPid, p = id && porId[id];
+      if (!puedeEmitirCarta(p)) return;
+      const c = p.cierre, r = cartaRecibo, fecha = $('cartaFecha').value;
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')){ toast('Poné la fecha del pago', true); $('cartaFecha').focus(); return; }
+      let datos;
+      if (r){
+        datos = {
+          reciboId: r.id, gestionId: r.gestionId || '',
+          operacion: r.operacion === 'alquiler' ? 'alquiler' : 'venta', direccion: r.direccion || '', moneda: r.moneda === 'UYU' ? 'UYU' : 'USD',
+          comision: Number(r.comision) || 0, conIva: !!r.conIva, sena: Number(r.sena) || 0, fechaSena: r.fecha || c.fechaReserva || '',
+          pagadores: Array.isArray(r.pagadores) ? r.pagadores : []
+        };
+      } else {
+        if ($('cartaCampos').hidden) return;
+        const d = datosCarta(), quien = d.tipo === 'venta' ? 'comprador' : 'inquilino';
+        const pg = leerPagadores('#cartaPagadores');
+        if (pg.error){ toast(pg.error, true); if (pg.campo) pg.campo.focus(); return; }
+        if (!pg.lista.length){ toast('Poné quién pagó la comisión.', true); const f = $('cartaPagadores').querySelector('.reg-pag-nom'); if (f) f.focus(); return; }
+        if (!(d.neto > 0)){ toast('Con 0 ' + (d.tipo === 'venta' ? '%' : 'meses') + ' para el ' + quien + ' no hay comisión para la carta: poné su parte.', true); $('cartaParte').focus(); return; }
+        if (d.sena > d.total){ toast('La seña (' + fmtRedondo(d.sena, d.moneda) + ') es más que la comisión (' + fmtRedondo(d.total, d.moneda) + '): revisá los montos.', true); $('cartaSena').focus(); return; }
+        const fs = $('cartaFechaSena').value;
+        if (d.sena > 0 && !/^\d{4}-\d{2}-\d{2}$/.test(fs || '')){ toast('Poné la fecha de la seña', true); $('cartaFechaSena').focus(); return; }
+        const dir = $('cartaDir').value.replace(/\s+/g, ' ').trim();
+        if (!dir){ toast('Poné la dirección de la propiedad tal como va en la carta.', true); $('cartaDir').focus(); return; }
+        datos = {
+          reciboId: '', gestionId: '',
+          operacion: d.tipo, direccion: dir, moneda: d.moneda,
+          comision: d.neto, conIva: d.conIva, sena: d.sena, fechaSena: d.sena > 0 ? fs : '',
+          pagadores: pg.lista
+        };
+      }
+      const btn = $('cartaSave'); ocupado(btn, true);
+      const marca = new Date().toISOString(), gid = cartaGid;
+      const carta = Object.assign({ tipo: 'carta' }, datos, {
+        propertyId: id, propertyTitle: p.title || (r && r.propertyTitle) || '',
+        agenteUid: c.agenteUid || (r && r.agenteUid) || p.ownerId || '', agenteNombre: c.agenteNombre || (r && r.agenteNombre) || p.ownerName || '',
+        fecha: fecha, creadoEl: marca, creadoPor: curUser.uid, creadoPorNombre: curProfile.name || curUser.email || ''
+      });
+      const ref = db.collection('comprobantes').doc();
+      try{ await ref.set(carta); }
+      catch(e){
+        console.warn('[mapa] carta de pago', e);
+        ocupado(btn, false);
+        toast(e && e.code === 'permission-denied' ? 'Solo la Dirección emite cartas de pago.' : 'No se pudo emitir la carta de pago: ' + (e.message || e), true);
+        return;
+      }
+      // Con el número en el cierre, la tarjeta pasa a mostrar la carta (y deja de ofrecer emitirla).
+      try{
+        await db.collection('properties').doc(id).update({ 'cierre.cartaId': ref.id, updatedAt: marca });
+        p.cierre = Object.assign({}, p.cierre, { cartaId: ref.id });
+      }catch(e){
+        console.warn('[mapa] carta en el cierre', e);
+        toast('La carta quedó emitida, pero no se pudo anotar en el cierre.', true);
+      }
+      ocupado(btn, false);
+      cerrarCarta();
+      repintar(id);
+      toast('Carta de pago emitida ✓ Abriéndola…');
+      irAComprobante(ref.id, gid, 1200);
+    }
 
     // Agente del cierre (solo admin). Si el guardado ya no está aprobado, se ofrece
     // igual "(inactivo)" para no tener que pasarle su cierre a otro al corregirlo.
