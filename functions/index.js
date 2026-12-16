@@ -4472,8 +4472,8 @@ async function cymPayload(p, propId, agente) {
     contacto: {
       nombre: String((agente && agente.name) || ""),
       email: String((agente && agente.email) || ""),
-      telefono: icApiTelefono(p.ownerWhatsapp || (agente && agente.whatsapp)),
-      whatsapp: icApiTelefono(p.ownerWhatsapp || (agente && agente.whatsapp)),
+      telefono: icApiTelefono(p.ownerWhatsapp || (agente && (agente.whatsapp || agente.phone))),
+      whatsapp: icApiTelefono(p.ownerWhatsapp || (agente && (agente.whatsapp || agente.phone))),
     },
   };
 
@@ -11962,7 +11962,7 @@ async function icApiPayload(p, propId, agente) {
 
   // listing_contact es obligatorio y necesita al menos un mail y un teléfono.
   const mail = String((agente && agente.email) || "").trim();
-  const telCrudo = String(p.ownerWhatsapp || (agente && agente.whatsapp) || "").trim();
+  const telCrudo = String(p.ownerWhatsapp || (agente && (agente.whatsapp || agente.phone)) || "").trim();
   const tel = icApiTelefono(telCrudo);
   if (!mail) faltan.push("correo del agente");
   if (!tel) {
@@ -14494,12 +14494,82 @@ async function perfilActualizar(uid) {
   else await ref.delete();
 }
 
+/* CONTACTO DE LOS AVISOS. Mercado Libre, InfoCasas y Casas y Más reciben el
+   WhatsApp del agente cuando se publica o se edita la PROPIEDAD. Si después el
+   agente carga o corrige su WhatsApp en el perfil (pasa mucho con los recién
+   llegados, como los agentes asociados: el registro no lo pide), los avisos ya
+   publicados quedaban con el número viejo, vacío o el de la agencia, y las
+   consultas por WhatsApp no le llegaban. Esto se lo vuelve a mandar a todos
+   sus avisos vivos. Lo usa sincronizarPerfil (automático) y el botón de admin. */
+const CONTACTO_CAMPOS = ["whatsapp", "phone", "name", "email", "icAgentId"];
+async function refrescarContactoEnAvisos(uid, origen) {
+  const res = { ml: 0, infocasas: 0, casasymas: 0, errores: [] };
+  const uSnap = await db.doc(`users/${uid}`).get();
+  const agente = uSnap.exists ? uSnap.data() : {};
+  const q = await db.collection("properties").where("ownerId", "==", uid).get();
+  let headers = null;
+  for (const d of q.docs) {
+    const p = d.data() || {};
+    if (PORTAL_ESTADOS_FUERA.includes(String(p.status || "available"))) continue;
+    const titulo = String(p.title || d.id).slice(0, 50);
+    if (p.mlItemId) {
+      try {
+        if (!headers) headers = { Authorization: `Bearer ${await getValidToken()}` };
+        await axios.put(`${API}/items/${p.mlItemId}`, { seller_contact: await buildSellerContact(p) }, { headers });
+        res.ml++;
+        await registrarLog(d.id, `Mercado Libre: contacto (${origen})`, true, "");
+      } catch (e) {
+        const det = (e.response && e.response.data && (e.response.data.message || e.response.data.error)) || e.message;
+        res.errores.push(`Mercado Libre · ${titulo}: ${String(det).slice(0, 120)}`);
+      }
+    }
+    if (p.icListingId && p.icEstado !== "eliminado") {
+      try {
+        const r = await icMandarCambios(d.ref, d.id, p, agente, `contacto (${origen})`, { revisarFotos: false });
+        if (r && r.ok === false) res.errores.push(`InfoCasas · ${titulo}: ${r.mensaje || "no se pudo"}`);
+        else res.infocasas++;
+      } catch (e) { res.errores.push(`InfoCasas · ${titulo}: ${String(e.message || e).slice(0, 120)}`); }
+    }
+    if (p.cymId && p.cymEstado !== "eliminado") {
+      try {
+        if (await cymMandarFicha(d.ref, d.id, p, agente)) res.casasymas++;
+        else res.errores.push(`Casas y Más · ${titulo}: no se pudo`);
+      } catch (e) { res.errores.push(`Casas y Más · ${titulo}: ${String(e.message || e).slice(0, 120)}`); }
+    }
+  }
+  return res;
+}
+
+// Botón "Mandar su WhatsApp a los portales" (admin > Equipo). La Dirección o el
+// mismo agente.
+exports.refrescarContactoAvisos = onCall({ timeoutSeconds: 540 }, async (request) => {
+  if (!request.auth) throw new HttpsError("unauthenticated", "Iniciá sesión.");
+  const email = String(request.auth.token.email || "").toLowerCase();
+  const uid = String((request.data && request.data.uid) || request.auth.uid);
+  if (uid !== request.auth.uid && !(await esDireccion(request.auth.uid, email))) {
+    throw new HttpsError("permission-denied", "Solo la Dirección.");
+  }
+  return await refrescarContactoEnAvisos(uid, "a pedido");
+});
+
 // Corre cada vez que se crea, cambia o borra un usuario. Si lo que cambió no
 // se ve en la web (una cuenta bancaria, una tasación, el token de los avisos),
 // no escribe nada. Si se ve, vuelve a leer el usuario antes de copiar.
 exports.sincronizarPerfil = onDocumentWritten("users/{uid}", async (event) => {
-  const pA = perfilPublicoDe(event.data.before.exists ? event.data.before.data() : null);
-  const pD = perfilPublicoDe(event.data.after.exists ? event.data.after.data() : null);
+  // El WhatsApp, el nombre o el correo del agente cambiaron: los avisos de los
+  // portales siguen con los datos viejos hasta que se les mandan de nuevo.
+  const uA = event.data.before.exists ? event.data.before.data() : null;
+  const uD = event.data.after.exists ? event.data.after.data() : null;
+  if (uA && uD && uD.status === "approved" && CONTACTO_CAMPOS.some((k) => String(uA[k] || "") !== String(uD[k] || ""))) {
+    try {
+      const r = await refrescarContactoEnAvisos(event.params.uid, "cambió el contacto del agente");
+      logger.info(`sincronizarPerfil ${event.params.uid}: contacto en avisos`, r);
+    } catch (e) {
+      logger.error(`sincronizarPerfil ${event.params.uid}: contacto en avisos: ${(e && e.message) || e}`);
+    }
+  }
+  const pA = perfilPublicoDe(uA);
+  const pD = perfilPublicoDe(uD);
   if (!pA && !pD) return;
   if (pA && pD && vitrinaFirma(pA) === vitrinaFirma(pD)) return;
   try {
