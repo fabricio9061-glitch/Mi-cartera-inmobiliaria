@@ -1100,6 +1100,7 @@
       acc.push({ico:'fa-wallet', txt:'Dinero y puntos', fn:function(){ finanzas(id); }});
     }
     if ((soyCEO || puedo) && u.status === 'approved') acc.push({ico:'fa-rocket', txt:'Boosts de InfoCasas', fn:function(){ panelBoosts(id); }});
+    if ((soyCEO || puedo) && u.status === 'approved') acc.push({ico:'fa-paper-plane', txt:'Mandar su WhatsApp a los portales', fn:function(){ refrescarContacto(id); }});
     if (puedo && !asoc && u.status === 'approved') acc.push({ico:'fa-clipboard-list', txt:'Ficha de reunión', fn:function(){ abrirFicha(id); }});
     if (puedo && !esAdminFila) acc.push({ico:'fa-right-left', txt:'Transferir cartera', fn:function(){ traspasar(id); }});
     acc.push({ico:'fa-eye', txt:'Ver perfil público', fn:function(){ window.open('index.html#perfil/'+encodeURIComponent(id),'_blank'); }});
@@ -1448,11 +1449,32 @@
     return '<label class="cp"><span>'+esc(lbl)+'</span><input id="'+id+'" type="'+(tipo||'text')+'" value="'+escA(val==null?'':val)+'" '+(extra||'')+'></label>';
   }
 
+  // Vuelve a mandar el WhatsApp del agente a todos sus avisos (Mercado Libre,
+  // InfoCasas y Casas y Más). Sirve si los avisos quedaron con un número viejo.
+  function refrescarContacto(id){
+    var u = agente(id); if (!u) return;
+    var wa = u.whatsapp || u.phone || '';
+    abrirPanel('WhatsApp de ' + (u.name || 'agente') + ' en los portales',
+      (wa ? '<p class="cp-nota" style="margin-top:0">Se manda <b>' + esc(wa) + '</b> a todos sus avisos de Mercado Libre, InfoCasas y Casas y Más. Si no es su número, corregilo primero en <b>Editar datos</b>.</p>'
+          : '<p class="cp-nota" style="margin-top:0;color:var(--warn)">No tiene WhatsApp cargado. Cargalo primero en <b>Editar datos</b>.</p>') +
+      '<div id="rcRes"></div>',
+      wa ? async function(){
+        var r;
+        try { r = (await firebase.functions().httpsCallable('refrescarContactoAvisos', { timeout: 540000 })({ uid: id })).data || {}; }
+        catch(e){ toast('No se pudo: ' + (e.message || e)); return; }
+        var errs = r.errores || [];
+        document.getElementById('rcRes').innerHTML = '<p class="cp-nota"><b>Listo.</b> Mercado Libre: ' + (r.ml||0) + ' · InfoCasas: ' + (r.infocasas||0) + ' · Casas y Más: ' + (r.casasymas||0) + ' avisos actualizados.</p>' +
+          (errs.length ? '<p class="cp-nota" style="color:var(--warn)">' + errs.map(esc).join('<br>') + '</p>' : '');
+      } : null,
+      { boton: 'Mandar', ocupado: 'Mandando...', bloquear: true });
+  }
+
   function editar(id){
     var u=agente(id); if(!u || !(soyCEO || puedoAdministrar(u))) return;
     abrirPanel('Editar '+(u.name||'agente'),
       campo('Nombre','edNombre',u.name) +
-      campo('Teléfono','edTel',u.phone||u.whatsapp||'') +
+      campo('WhatsApp','edTel',u.whatsapp||u.phone||'') +
+      '<p class="cp-nota">Es el número al que le llegan las consultas de la web y de los portales. Al guardarlo se manda solo a todos sus avisos.</p>' +
       '<label class="cp"><span>Correo</span><input value="'+escA(u.email||'')+'" disabled></label>' +
       '<p class="cp-nota">El correo no se puede cambiar: es con lo que inicia sesión.</p>' +
       '<p class="cp-nota">El cargo se asigna desde <b>Cargo y rango</b>, no acá: antes era texto libre y quedaba en contradicción con el organigrama.</p>',
@@ -1462,7 +1484,10 @@
     try{
       await db.collection('users').doc(id).update({
         name: document.getElementById('edNombre').value.trim(),
-        phone: document.getElementById('edTel').value.trim()
+        // Las consultas de la web y de los portales van al "whatsapp" del perfil.
+        // Antes esto guardaba solo "phone" y el número nuevo no llegaba a los avisos.
+        phone: document.getElementById('edTel').value.trim(),
+        whatsapp: document.getElementById('edTel').value.trim()
       });
       cerrarPanel(); toast('Datos guardados'); ver('equipo');
     }catch(e){ toast(msgPermiso(e, 'No se pudo guardar')); }
