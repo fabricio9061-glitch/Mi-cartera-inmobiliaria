@@ -1199,6 +1199,8 @@
           err => { console.warn('Notificaciones en vivo no disponibles, se consulta cada 30 s:', err && err.message); _notifUnsub = null; sondear(); }
         );
     } catch (e) { _notifUnsub = null; sondear(); }
+    // Solo el CEO: lo que les llega a los agentes asociados, en su propio apartado.
+    if (esCEO()) iniciarAvisosAsociados(uid);
     // Registros pendientes de aprobación (Dirección): cambian poco, alcanza con
     // mirar cada minuto (antes iba pegado al sondeo de 10 s).
     // Antes se consultaba cada minuto (60 lecturas por hora aunque no hubiera
@@ -1229,8 +1231,129 @@
     _notifsCargadas = false;
     _notifVivas = []; _notifViejas = []; _notifSueltas = []; _notifHayMasViejas = false; _notifCargandoMas = false;
     _notifAnunciadas.clear();
+    detenerAvisosAsociados();
     detenerRelojPanel();
     pintarContadores(0, false);
+  }
+
+  // ==========================================================================
+  // AVISOS DE LOS AGENTES ASOCIADOS (solo el CEO)
+  // --------------------------------------------------------------------------
+  // El CEO quiere enterarse de lo que les llega a los asociados (consultas de
+  // sus propiedades, avisos de portales, etc.) sin que se le mezcle con lo suyo.
+  // Van en un apartado propio de la campanita ("Asociados"): son de SOLO LECTURA
+  // (el CEO no los marca leídos ni los borra, son del asociado) y no suman al
+  // número rojo de la campanita. El chip cuenta los que entraron desde la última
+  // vez que el CEO abrió el apartado (se guarda en este dispositivo).
+  // Las reglas ya dejan a la Dirección leer cualquier aviso; se usa el mismo
+  // índice (ownerId, createdAt desc) con "ownerId in [...]", de a 30 asociados.
+  // ==========================================================================
+  const ASOC_LIMITE = 50;
+  let _asocUnsubs = [];
+  let _asocPorGrupo = [];          // avisos de cada grupo de hasta 30 asociados
+  let _asocAvisos = [];            // todos juntos, del más nuevo al más viejo
+  let _asocNombres = {};           // uid -> nombre del asociado
+  let _asocCargados = false;
+  let _asocTurno = 0;
+  const _asocClaveVisto = () => 'mvAsocVisto_' + (currentUser ? currentUser.uid : '');
+  function _asocVistoMs() { try { return Number(localStorage.getItem(_asocClaveVisto())) || 0; } catch (e) { return 0; } }
+  function _asocMarcarVisto() {
+    const ms = _asocAvisos.reduce((mx, n) => Math.max(mx, _msDe(n.createdAt)), 0);
+    if (ms && ms > _asocVistoMs()) { try { localStorage.setItem(_asocClaveVisto(), String(ms)); } catch (e) { /* sin storage */ } }
+  }
+  function asocNuevos() {
+    const v = _asocVistoMs();
+    return _asocAvisos.filter(n => _msDe(n.createdAt) > v).length;
+  }
+  async function iniciarAvisosAsociados(uid) {
+    detenerAvisosAsociados();
+    const turno = ++_asocTurno;
+    let s;
+    try {
+      s = await db.collection('users').where('rank', '==', 'agente_asociado').get();
+    } catch (e) { console.warn('[asociados] no se pudo leer la lista:', e && e.message); return; }
+    if (turno !== _asocTurno || !currentUser || currentUser.uid !== uid) return;
+    _asocNombres = {};
+    s.docs.forEach(d => { const u = d.data() || {}; _asocNombres[d.id] = u.name || u.email || 'Asociado'; });
+    const uids = Object.keys(_asocNombres);
+    if (!uids.length) { _asocCargados = true; renderNotifications(); return; }
+    for (let i = 0; i < uids.length; i += 30) {
+      const g = _asocPorGrupo.length;
+      _asocPorGrupo.push(null);   // null = todavía no llegó la primera respuesta
+      try {
+        _asocUnsubs.push(db.collection('notifications')
+          .where('ownerId', 'in', uids.slice(i, i + 30))
+          .orderBy('createdAt', 'desc')
+          .limit(ASOC_LIMITE)
+          .onSnapshot(
+            snap => {
+              if (turno !== _asocTurno) return;
+              const antes = _asocPorGrupo[g];
+              _asocPorGrupo[g] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+              // Un aviso chico cuando a un asociado le entra algo nuevo (no al cargar).
+              if (antes !== null) {
+                const tope = antes.reduce((mx, n) => Math.max(mx, _msDe(n.createdAt)), 0);
+                _asocPorGrupo[g].filter(n => _msDe(n.createdAt) > tope).slice(0, 2).forEach(n => {
+                  const m = modeloNotif(n);
+                  const quien = String(_asocNombres[n.ownerId] || 'un asociado').split(' ')[0];
+                  showToast('A ' + mvEsc(quien) + ' le llegó un aviso', mvEsc(m.titulo || 'Notificación') + (m.ctx ? ' — ' + mvEsc(m.ctx) : ''), 'fa-handshake');
+                });
+              }
+              _asocAvisos = [].concat(..._asocPorGrupo.map(x => x || []))
+                .sort((a, b) => _msDe(b.createdAt) - _msDe(a.createdAt))
+                .slice(0, ASOC_LIMITE);
+              _asocCargados = true;
+              // Con el apartado abierto, lo que entra ya queda visto.
+              const nd = document.getElementById('notificationDropdown');
+              if (window._notifFiltro === 'asociados' && nd && nd.classList.contains('active')) _asocMarcarVisto();
+              renderNotifications();
+            },
+            err => console.warn('[asociados] avisos en vivo no disponibles:', err && err.message)
+          ));
+      } catch (e) { console.warn('[asociados]', e); }
+    }
+  }
+  function detenerAvisosAsociados() {
+    _asocTurno++;
+    _asocUnsubs.forEach(u => { try { u(); } catch (e) { } });
+    _asocUnsubs = []; _asocPorGrupo = []; _asocAvisos = []; _asocNombres = {}; _asocCargados = false;
+    if (window._notifFiltro === 'asociados') window._notifFiltro = 'todas';
+  }
+  // Tarjeta de solo lectura: qué le llegó, a qué asociado y si ya la leyó.
+  function htmlAvisoAsociado(n) {
+    const m = modeloNotif(n);
+    const quien = _asocNombres[n.ownerId] || 'Asociado';
+    let titulo = m.titulo, txt = m.txt;
+    if (n.type === 'despublicar_confirmar') { titulo = 'Pedido de baja de propiedad'; txt = String(n.text || ''); }
+    const abierta = _notifAbiertas.has('asoc:' + n.id);
+    const d = (m.contacto || {});
+    const datos = [d.tel ? '📞 ' + d.tel : '', d.mail ? '✉️ ' + d.mail : ''].filter(Boolean).join(' · ');
+    return `<div class="nt-item nt-asoc${abierta ? ' nt-abierta' : ''}" data-asoc="${mvEsc(n.id)}" role="button" tabindex="0">` +
+      avatarNotif(n, m) +
+      `<div class="nt-cuerpo">` +
+        `<div class="nt-fila"><span class="nt-tit">${mvEsc(titulo || 'Aviso')}</span>${m.via ? `<span class="nt-via">${mvEsc(m.via)}</span>` : ''}<span class="nt-hora">${horaCorta(n.createdAt)}</span></div>` +
+        (m.ctx ? `<div class="nt-ctx">${mvEsc(m.ctx)}</div>` : '') +
+        (txt ? `<div class="nt-txt">${mvEsc(txt)}</div>` : '') +
+        (abierta && datos ? `<div class="nt-txt">${mvEsc(datos)}</div>` : '') +
+        `<div class="nt-pista"><span class="nt-etq nt-etq-ag"><i class="fas fa-handshake"></i> Le llegó a ${mvEsc(quien)}</span>` +
+          `<span class="nt-asoc-leida${n.read ? ' si' : ''}"><i class="fas ${n.read ? 'fa-check-double' : 'fa-circle'}"></i> ${n.read ? 'La leyó' : 'Sin leer'}</span></div>` +
+      `</div>` +
+    `</div>`;
+  }
+  function htmlListaAsociados() {
+    if (!_asocCargados) return '<div class="nt-esq" aria-label="Cargando"><span></span><i></i></div>'.repeat(3);
+    if (!_asocAvisos.length) {
+      return _vacio('fa-handshake', Object.keys(_asocNombres).length ? 'Todavía no les llegó nada' : 'No hay agentes asociados',
+        'Acá vas a ver las notificaciones que les llegan a los agentes asociados.');
+    }
+    let html = '<div class="nt-asoc-intro"><i class="fas fa-eye"></i> Lo que les llega a los agentes asociados. Solo para vos: ellos no ven este apartado.</div>';
+    let grupo = '';
+    _asocAvisos.forEach(n => {
+      const g = grupoDeFecha(n.createdAt);
+      if (g !== grupo) { grupo = g; html += `<div class="nt-grupo">${g}</div>`; }
+      html += htmlAvisoAsociado(n);
+    });
+    return html;
   }
 
   // ---- Datos del interesado (consultas de portales) ----
@@ -2142,8 +2265,19 @@
       return;
     }
     const banner = bannerPushPanel();
+    // Apartado "Asociados" (solo el CEO): chip al final y su propia lista.
+    const verAsoc = esCEO() && (_asocCargados || _asocUnsubs.length);
+    const nAsoc = verAsoc ? asocNuevos() : 0;
+    const chipAsoc = (act) => verAsoc ? `<button class="notif-chip notif-chip-asoc${act ? ' active' : ''}" data-filtro="asociados"><i class="fas fa-handshake"></i> Asociados${nAsoc ? `<span class="nt-chip-n">${nAsoc > 99 ? '99+' : nAsoc}</span>` : ''}</button>` : '';
+    if (window._notifFiltro === 'asociados' && !verAsoc) window._notifFiltro = 'todas';
+    if (window._notifFiltro === 'asociados') {
+      _asocMarcarVisto();
+      if (fb) fb.innerHTML = `<div class="notif-filtros"><button class="notif-chip" data-filtro="todas">Mis notificaciones${uc ? `<span class="nt-chip-n">${uc > 99 ? '99+' : uc}</span>` : ''}</button>${chipAsoc(true)}</div>`;
+      l.innerHTML = htmlListaAsociados();
+      return;
+    }
     if (!notifications.length) {
-      if (fb) fb.innerHTML = '';
+      if (fb) fb.innerHTML = verAsoc ? `<div class="notif-filtros"><button class="notif-chip active" data-filtro="todas">Todas</button>${chipAsoc(false)}</div>` : '';
       l.innerHTML = banner + _vacio('fa-bell', 'No tenés notificaciones', 'Acá te avisamos de consultas nuevas, clientes para recontactar y novedades de tus propiedades.');
       return;
     }
@@ -2156,7 +2290,7 @@
     if (filtro !== 'todas' && filtro !== 'sinleer' && !cuenta[filtro]) filtro = 'todas';
     window._notifFiltro = filtro;
     const chip = (k, t, num) => `<button class="notif-chip${filtro === k ? ' active' : ''}" data-filtro="${k}">${t}${num ? `<span class="nt-chip-n">${num > 99 ? '99+' : num}</span>` : ''}</button>`;
-    const barra = `<div class="notif-filtros">${chip('todas', 'Todas', 0)}${chip('sinleer', 'Sin leer', uc)}${_NT_FAMILIAS.filter(([k]) => cuenta[k]).map(([k, t]) => chip(k, t, sinLeer[k] || 0)).join('')}</div>`;
+    const barra = `<div class="notif-filtros">${chip('todas', 'Todas', 0)}${chip('sinleer', 'Sin leer', uc)}${_NT_FAMILIAS.filter(([k]) => cuenta[k]).map(([k, t]) => chip(k, t, sinLeer[k] || 0)).join('')}${chipAsoc(false)}</div>`;
     if (fb) fb.innerHTML = barra;
     const visibles = notifications.filter(n => filtro === 'todas' || (filtro === 'sinleer' ? !n.read : modelos.get(n.id).fam === filtro));
     let html = banner;
@@ -2210,11 +2344,14 @@
         }
         return;
       }
+      const asoc = ev.target.closest('[data-asoc]');
+      if (asoc) { alternarAvisoAsociado(asoc.getAttribute('data-asoc')); return; }
       if (item && !ev.target.closest('a,button')) clicAviso(id);
     });
     l.addEventListener('keydown', (ev) => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('nt-item')) {
         ev.preventDefault();
+        if (ev.target.hasAttribute('data-asoc')) { alternarAvisoAsociado(ev.target.getAttribute('data-asoc')); return; }
         clicAviso(ev.target.getAttribute('data-id'));
       }
     });
@@ -2222,6 +2359,12 @@
       const c = ev.target.closest('[data-filtro]');
       if (c) setNotifFiltro(c.getAttribute('data-filtro'));
     });
+  }
+  // Los avisos de asociados solo se despliegan (texto completo y datos de contacto).
+  function alternarAvisoAsociado(id) {
+    const k = 'asoc:' + id;
+    if (_notifAbiertas.has(k)) _notifAbiertas.delete(k); else _notifAbiertas.add(k);
+    renderNotifications();
   }
   function setNotifFiltro(f) {
     window._notifFiltro = f;
