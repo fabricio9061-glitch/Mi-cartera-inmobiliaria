@@ -14041,6 +14041,99 @@ exports.ver = onRequest({ memory: "512MiB", timeoutSeconds: 30 }, async (req, re
 });
 
 // =====================================================================
+// FICHA PARA COLEGAS y fotos para el PDF
+// ---------------------------------------------------------------------
+// Firebase Hosting manda acá todo lo que entra por /c/ (ver firebase.json):
+//
+//   https://<proyecto>.web.app/c/<id>
+//     · sin contacto: el colega pone su nombre y su WhatsApp y arma su link
+//   …/c/<id>?n=Ana&t=099123456&i=Inmobiliaria
+//     · la ficha que ve el cliente del colega, con el contacto del colega
+//   …/c/<id>/portada.jpg   · la foto de la vista previa de WhatsApp
+//   …/c/<id>/foto/<n>.jpg  · la foto n. Storage no deja que el navegador lea
+//     sus fotos para ponerlas en un PDF; estas sí se pueden leer.
+//
+// Va en el dominio neutro (web.app) y no en el de MALAVE a propósito: el
+// cliente del colega no tiene que ver la inmobiliaria. Solo lee.
+// =====================================================================
+const COLEGA = require("./ficha-colega");
+const COLEGA_BASE = `https://${VER_PROYECTO}.web.app/c`;
+
+// Los nombres de los agentes, para sacarlos de las descripciones. Cambian poco:
+// se releen cada 10 minutos.
+let _colegaAgentes = { t: 0, lista: [] };
+async function colegaAgentes() {
+  if (Date.now() - _colegaAgentes.t > 10 * 60 * 1000) {
+    const s = await db.collection("perfiles").select("name").get();
+    _colegaAgentes = { t: Date.now(), lista: s.docs.map((d) => String(d.get("name") || "")).filter(Boolean) };
+  }
+  return _colegaAgentes.lista;
+}
+
+async function colegaFoto(res, url) {
+  const r = await axios.get(url, { responseType: "arraybuffer", timeout: 15000, maxContentLength: 20 * 1024 * 1024, maxRedirects: 2 });
+  const tipo = String(r.headers["content-type"] || "").split(";")[0].trim().toLowerCase();
+  if (!/^image\/(jpeg|png|webp|gif|avif)$/.test(tipo)) return res.status(415).send("");
+  res.set("Content-Type", tipo);
+  res.set("X-Content-Type-Options", "nosniff");
+  res.set("Cache-Control", "public, max-age=604800");
+  return res.status(200).send(Buffer.from(r.data));
+}
+
+exports.fichaColega = onRequest({ memory: "512MiB", timeoutSeconds: 30 }, async (req, res) => {
+  const partes = String(req.path || "/").split("/").filter(Boolean);
+  if (partes[0] === "c") partes.shift();
+  const id = String(partes[0] || "");
+  const noEsta = (estado) => {
+    res.set("Content-Type", "text/html; charset=utf-8");
+    res.set("Cache-Control", "no-store");
+    return res.status(estado).send(COLEGA.pagina({ datos: null, titulo: "Propiedad no disponible",
+      descripcion: "Esta propiedad ya no está disponible.", imagen: "" }));
+  };
+  // Las fotos las lee también malaveinmobiliaria.com, para el PDF de la ficha.
+  res.set("Access-Control-Allow-Origin", "*");
+  try {
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return noEsta(404);
+    const snap = await db.collection("properties").doc(id).get();
+    const p = snap.exists ? (snap.data() || {}) : null;
+
+    if (partes[1] === "foto") {
+      // Las mismas fotos que ya muestra la web pública, ni una más.
+      const n = /^\d{1,3}\.jpg$/.test(partes[2] || "") ? parseInt(partes[2], 10) : -1;
+      const url = vitrinaDe(p) ? (Array.isArray(p.images) ? p.images : [])[n] : "";
+      if (!url || !VER_FOTO_HOSTS.test(url)) { res.set("Cache-Control", "no-store"); return res.status(404).send(""); }
+      return await colegaFoto(res, url);
+    }
+
+    const agentes = p ? (await colegaAgentes()).concat(p.ownerName || []) : [];
+    const v = COLEGA.neutra(p, agentes);
+    if (!v) return partes[1] ? res.status(404).send("") : noEsta(404);
+    const portada = verPortada(p);
+    if (partes[1] === "portada.jpg") {
+      const jpg = portada ? await verFotoAchicada(id + "|" + verHuella(portada), portada) : null;
+      if (!jpg) return portada && VER_FOTO_HOSTS.test(portada) ? await colegaFoto(res, portada) : res.status(404).send("");
+      res.set("Content-Type", "image/jpeg");
+      res.set("Cache-Control", "public, max-age=604800");
+      return res.status(200).send(jpg);
+    }
+    if (partes[1]) return noEsta(404);
+
+    v.id = id;
+    v.images = (Array.isArray(p.images) ? p.images : []).map((u, i) => (VER_FOTO_HOSTS.test(u) ? `/c/${id}/foto/${i}.jpg?v=${verHuella(u)}` : "")).filter(Boolean);
+    res.set("Content-Type", "text/html; charset=utf-8");
+    res.set("Cache-Control", "public, max-age=120");
+    return res.status(200).send(COLEGA.pagina({
+      datos: v, titulo: verTitulo(v), descripcion: verDescripcion(v),
+      imagen: portada ? `${COLEGA_BASE}/${id}/portada.jpg?v=${verHuella(portada)}` : "",
+    }));
+  } catch (e) {
+    logger.error("[fichaColega]", id, e && e.message);
+    if (partes[1]) { res.set("Cache-Control", "no-store"); return res.status(502).send(""); }
+    return noEsta(500);
+  }
+});
+
+// =====================================================================
 // PORTALES — estado real de cada aviso, para el modal y la tarjeta
 // =====================================================================
 /* Estado del aviso en InfoCasas, en palabras. La API lo da como número o como

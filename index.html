@@ -1445,6 +1445,16 @@
         <button type="button" class="shr-red" id="shareNativo" onclick="compartirNativo()" hidden><span class="shr-ic mas"><i class="fas fa-ellipsis"></i></span>Más apps</button>
       </div>
       <div class="shr-url"><i class="fas fa-globe" aria-hidden="true"></i><input type="text" id="shareUrlInput" readonly onclick="this.select()" aria-label="Link de la propiedad"><button type="button" onclick="copyShareLink()">Copiar</button></div>
+      <button type="button" class="shr-pdf" id="sharePdf" onclick="descargarFichaPDF()" hidden><i class="fas fa-file-pdf"></i> Descargar la ficha en PDF</button>
+      <div class="shr-colega" id="shareColega" hidden>
+        <div class="shr-sec">Para otro agente <span>sin tu contacto</span></div>
+        <p>Mandale este link a un colega de otra inmobiliaria. Él pone su nombre y su WhatsApp, y a su cliente le llega la ficha con el contacto de él.</p>
+        <div class="shr-colega-acc">
+          <button type="button" onclick="mandarLinkColega()"><i class="fab fa-whatsapp"></i> Mandar</button>
+          <button type="button" onclick="copiarLinkColega()"><i class="fas fa-copy"></i> Copiar link</button>
+          <a id="shareColegaVer" target="_blank" rel="noopener"><i class="fas fa-eye"></i> Ver</a>
+        </div>
+      </div>
       <div id="sharePortales" class="shr-portales" hidden></div>
     </div>
   </div></div>
@@ -1508,6 +1518,17 @@
     .shr-pl-pegar button{ border:none; background:#C9A227; color:#fff; border-radius:8px; padding:7px 11px; font-family:inherit; font-size:.76rem; font-weight:600; cursor:pointer; }
     .shr-todos{ width:100%; margin-top:12px; display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:11px; border:1px solid #16273f; background:#fff; color:#16273f; font-family:inherit; font-size:.84rem; font-weight:600; cursor:pointer; transition:background .15s, color .15s; }
     .shr-todos:hover{ background:#16273f; color:#fff; }
+    .shr-pdf{ width:100%; margin-top:10px; display:flex; align-items:center; justify-content:center; gap:8px; padding:11px; border-radius:11px; border:1px solid #16273f; background:#fff; color:#16273f; font-family:inherit; font-size:.88rem; font-weight:600; cursor:pointer; }
+    .shr-pdf:hover{ background:#16273f; color:#fff; }
+    .shr-pdf:disabled{ opacity:.7; cursor:progress; }
+    .shr-pdf[hidden], .shr-colega[hidden]{ display:none; }
+    .shr-colega{ margin-top:18px; padding:14px; border-radius:14px; background:#faf6ec; border:1px solid #efe5cd; }
+    .shr-colega .shr-sec{ margin-bottom:6px; } .shr-colega .shr-sec span{ color:#7a6a45; }
+    .shr-colega p{ margin:0 0 12px; font-size:.84rem; line-height:1.45; color:#4a5565; }
+    .shr-colega-acc{ display:flex; gap:8px; }
+    .shr-colega-acc > *{ flex:1; display:flex; align-items:center; justify-content:center; gap:7px; min-height:42px; padding:8px 6px; border-radius:10px; border:1px solid #d9cda9; background:#fff; color:#16273f; font-family:inherit; font-size:.84rem; font-weight:600; cursor:pointer; text-decoration:none; white-space:nowrap; }
+    .shr-colega-acc > *:hover{ border-color:#16273f; }
+    .shr-colega-acc .fa-whatsapp{ color:#1a9e4b; }
     /* Celular: hoja que sube desde abajo (no pantalla completa). */
     @media (max-width:640px){
       .modal.shr-modal{ align-items:flex-end !important; background:rgba(12,22,38,.55); }
@@ -1988,7 +2009,7 @@
       #mlModalBody .pt-tab .pm-nivel { font-size: 10.5px; padding: 2px 6px }
     }
   </style>
-  <script src="app.js?v=20261222a"></script>
+  <script src="app.js?v=20261223a"></script>
   <script src="boosts-infocasas.js?v=20261222a"></script>
   <script src="top-agentes.js?v=20261208j"></script>
   <!-- ====== MENÚ DEL VISITANTE (celular) ======
