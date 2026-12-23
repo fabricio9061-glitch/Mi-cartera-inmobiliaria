@@ -1014,6 +1014,8 @@
     .cp-grow-thumb{ width:112px; height:80px; border-radius:10px; }
     .cp-grow-title{ font-size:.92rem; line-height:1.35; white-space:normal; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
     .cp-grow-title[title]{ cursor:help; }
+    .cp-grow-title a:hover{ text-decoration:underline; text-underline-offset:2px; }
+    .cp-grow-row > a{ display:flex; flex:none; }
     .cp-grow-sub{ flex-wrap:wrap; gap:8px; margin-top:7px; font-size:.82rem; }
     .cp-grow-price{ font-size:.9rem; color:var(--navy); }
     .cp-grow-foot{ align-items:flex-end; gap:10px 14px; padding:12px 14px; }
@@ -1180,6 +1182,8 @@
     .cr-prop b{ font-size:.86rem; font-weight:500; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .cr-precio{ font-size:.84rem; font-weight:700; color:var(--navy); white-space:nowrap; }
     .cr-precio em{ font-style:normal; font-size:.64rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--gray-500); margin-left:7px; }
+    .cr-ficha{ display:flex; flex-direction:column; gap:1px; min-width:0; }
+    .cr-ficha:hover b, .cr-foto:hover + .cr-prop .cr-ficha b{ text-decoration:underline; text-underline-offset:2px; }
     .cr-prop small{ font-size:.72rem; color:var(--gray-500); }
     .cr-prop small.cr-int{ color:#1d4ed8; display:inline-flex; align-items:center; gap:4px; }
     .cr-prop.sin span{ font-size:.84rem; color:var(--gray-500); }
@@ -3037,10 +3041,16 @@
         var p = pd.pid ? propPorId(pd.pid) : null;
         var titulo = (p && p.title) || pd.titulo || 'Propiedad';
         var src = p && p.images && p.images[0];
-        foto = src ? '<div class="cr-foto"><img src="'+escA(src)+'" alt="" loading="lazy"></div>'
-                   : '<div class="cr-foto sin"><i class="fas fa-house"></i></div>';
-        prop = '<div class="cr-prop"><b title="'+escA(titulo)+'">'+esc(titulo)+'</b>' +
-          (p ? '<span class="cr-precio">'+esc(fmtPrice(p.price, p.currency||'USD'))+'<em>'+(p.type === 'rent' ? 'Alquiler' : 'Venta')+'</em></span>' : '') +
+        var fotoIn = src ? '<img src="'+escA(src)+'" alt="" loading="lazy">' : '<i class="fas fa-house"></i>';
+        var datos = '<b title="'+escA(titulo)+'">'+esc(titulo)+'</b>' +
+          (p ? '<span class="cr-precio">'+esc(fmtPrice(p.price, p.currency||'USD'))+'<em>'+(p.type === 'rent' ? 'Alquiler' : 'Venta')+'</em></span>' : '');
+        // La foto y los datos abren la ficha de la propiedad; el resto de la fila,
+        // el perfil del cliente. Eligiendo varios, toda la fila marca o desmarca.
+        var aFicha = p && !_modoSeleccion
+          ? ' href="propiedad.html?id='+encodeURIComponent(pd.pid)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()"' : '';
+        foto = aFicha ? '<a class="cr-foto'+(src?'':' sin')+'"'+aFicha+' title="Ver la ficha de la propiedad" tabindex="-1" aria-hidden="true">'+fotoIn+'</a>'
+                      : '<div class="cr-foto'+(src?'':' sin')+'">'+fotoIn+'</div>';
+        prop = '<div class="cr-prop">' + (aFicha ? '<a class="cr-ficha"'+aFicha+'>'+datos+'</a>' : datos) +
           (c._nDueno > 1 ? '<small>y '+(c._nDueno-1 === 1 ? '1 propiedad más' : (c._nDueno-1)+' propiedades más')+'</small>' : '') +
           (c._nInteres ? '<small class="cr-int" title="'+escA('También interesado'+(c._propInteres && c._propInteres.titulo ? ' en: '+c._propInteres.titulo : ''))+'"><i class="fas fa-magnifying-glass"></i>También interesado</small>' : '') +
         '</div>';
@@ -4588,11 +4598,13 @@
       var iPaso = pasos.indexOf(est);
       var barra = iPaso < 0 ? '' : '<div class="cp-grow-pasos" title="'+escA((GESTION_ESTADO[est]||est)+' · paso '+(iPaso+1)+' de '+pasos.length)+'">' +
         pasos.map(function(k, i){ return '<span'+(i <= iPaso ? ' class="on"' : '')+'></span>'; }).join('') + '</div>';
+      // La foto y el título también abren la ficha (si la propiedad sigue existiendo).
+      var aFicha = function(h){ return prop ? '<a href="propiedad.html?id='+encodeURIComponent(g.propertyId)+'" target="_blank" rel="noopener">'+h+'</a>' : h; };
       return '<div class="cp-grow'+(puedo ? '' : ' ajena')+'" id="g-'+g.id+'">' +
         '<div class="cp-grow-row">' +
-          '<img class="cp-grow-thumb" src="'+escA(img(prop))+'" alt="" loading="lazy">' +
+          aFicha('<img class="cp-grow-thumb" src="'+escA(img(prop))+'" alt="" loading="lazy">') +
           '<div class="cp-grow-info">' +
-            '<div class="cp-grow-title" title="'+escA(titulo)+'">'+esc(titulo)+'</div>' +
+            '<div class="cp-grow-title" title="'+escA(titulo)+'">'+aFicha(esc(titulo))+'</div>' +
             '<div class="cp-grow-sub">' +
               (precio?'<span class="cp-grow-price">'+precio+'</span>':'') +
               '<span class="cp-grow-dot"></span><span class="cp-grow-op">'+(esRent?'ALQUILER':'VENTA')+'</span>' +
