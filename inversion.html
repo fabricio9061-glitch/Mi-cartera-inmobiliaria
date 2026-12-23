@@ -556,7 +556,7 @@
       { hasta: 8,        rango: '7% al 8%',     nombre: 'Muy buena',   color: [36, 128, 61] },
       { hasta: 10,       rango: '8% al 10%',    nombre: 'Excelente',   color: [33, 92, 200] },
       { hasta: 12.005,   rango: '10% al 12%',   nombre: 'Excepcional', color: [64, 170, 225], diamante: true },
-      { hasta: Infinity, rango: 'Más del 12%',  nombre: 'Extraordinaria', extra: 'revisar riesgos', color: [64, 170, 225], diamante: true }
+      { hasta: Infinity, rango: 'Más del 12%',  nombre: 'Extraordinaria', color: [64, 170, 225], diamante: true }
     ];
     // Se califica el número redondeado, el mismo que se lee en el informe.
     function tramoEscala(bruta) {
@@ -577,7 +577,7 @@
 
       pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(...GRIS);
       pdf.text('Rentabilidad bruta anual de ' + fmtPct(bruta), M, doc.y);
-      const txt = t.nombre + (t.extra ? ', ' + t.extra : '');
+      const txt = t.nombre;
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(...TINTA);
       pdf.text(txt, W - M, doc.y, { align: 'right' });
       informeMarca(pdf, t, W - M - pdf.getTextWidth(txt) - 11, doc.y - 4, 5);
@@ -596,7 +596,7 @@
         pdf.text(e.rango, x + 8, medio + 3.3);
         informeMarca(pdf, e, x + 92, medio, 4);
         pdf.setTextColor(...TINTA);
-        pdf.text(e.nombre + (e.extra ? ', ' + e.extra : ''), x + 102, medio + 3.3);
+        pdf.text(e.nombre, x + 102, medio + 3.3);
       });
       doc.y += filas * hFila + 13;
       informeParrafo(doc, 'Escala orientativa. Califica la rentabilidad bruta anual, antes de gastos e impuestos.', { tam: 8.5, despues: 10 });
