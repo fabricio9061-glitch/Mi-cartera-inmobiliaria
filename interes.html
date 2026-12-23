@@ -68,6 +68,7 @@
     /* ---- Filtros ---- */
     .filtros{ display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; background:#fff; border:1px solid var(--line); border-radius:16px; padding:10px 12px; margin-bottom:20px; }
     .fgrp{ display:flex; align-items:center; gap:8px; }
+    .fgrp[hidden]{ display:none; }
     .fgrp > span{ font-size:.78rem; color:var(--muted); }
     .seg{ display:inline-flex; gap:2px; background:var(--line2); border-radius:11px; padding:3px; }
     .seg button{ border:0; background:none; border-radius:9px; padding:7px 12px; font-size:.85rem; font-weight:500; color:var(--muted); cursor:pointer; white-space:nowrap; }
@@ -307,6 +308,11 @@
     </div>
 
     <section class="filtros" aria-label="Filtros">
+      <div class="fgrp" id="grpCartera" hidden><span>Cartera</span>
+        <div class="seg" role="group" aria-label="Cartera">
+          <button type="button" data-f="cartera" data-v="malave" aria-pressed="true">MALAVE</button>
+          <button type="button" data-f="cartera" data-v="asociados" aria-pressed="false">Asociados</button>
+        </div></div>
       <div class="fgrp"><span>Operación</span>
         <div class="seg" role="group" aria-label="Operación">
           <button type="button" data-f="tipo" data-v="" aria-pressed="true">Venta y alquiler</button>
@@ -329,7 +335,7 @@
 
     <div class="grid2">
       <section class="caja">
-        <div class="caja-h"><div><h2>Las más calientes</h2><p>Interés por día publicado. Las de arriba son donde más rinde invertir.</p></div></div>
+        <div class="caja-h"><div><h2 id="topTit">Las más calientes</h2><p id="topSub">Interés por día publicado. Las de arriba son donde más rinde invertir.</p></div></div>
         <div class="leyenda">
           <span><i style="background:var(--t5)"></i>Caliente (3 o más)</span>
           <span><i style="background:var(--t4)"></i>Tibia (1,5 a 3)</span>
@@ -396,7 +402,9 @@
   // Resumen de Casas y Más (config/cymMetricas) y desde qué día hay foto diaria de la web.
   let _cym = null, _webDesde = null;
   // Los filtros de arriba (los botones).
-  const FILTRO = { tipo: '', estado: 'available', dest: '' };
+  // cartera: las propiedades de los agentes asociados (externos que pagan por
+  // publicar) no se mezclan con las de MALAVE; tienen su propia vista, con su top.
+  const FILTRO = { cartera: 'malave', tipo: '', estado: 'available', dest: '' };
 
   /* Escala de temperatura. El mismo color se usa en las barras, en la píldora
      de la tabla y en la leyenda, así un vistazo alcanza para ubicar qué está caliente. */
@@ -521,13 +529,17 @@
          (tendencia) y la del primer día de la ventana (lo que se movió la web). */
       const hace30 = new Date(Date.now() - 30 * 86400000).toISOString().slice(0, 10);
       const hace30Iso = new Date(Date.now() - 30 * 86400000).toISOString();
-      const [snap, mlS, icS, mtS, cymS] = await Promise.all([
+      const [snap, mlS, icS, mtS, cymS, asocS] = await Promise.all([
         db.collection('properties').get(),
         db.collection('mlEventos').get().catch(() => null),
         db.collection('leadsPortales').get().catch(() => null),
         db.collectionGroup('metricas').where('fecha', '>=', hace30).get().catch(() => null),
-        db.collection('config').doc('cymMetricas').get().catch(() => null)
+        db.collection('config').doc('cymMetricas').get().catch(() => null),
+        db.collection('users').where('rank', '==', 'agente_asociado').get().catch(() => null)
       ]);
+      /* De un asociado: la marca que lleva la propiedad desde que se creó, o el
+         rango actual del dueño (por si pasó a asociado con propiedades ya subidas). */
+      const uidsAsoc = new Set(asocS ? asocS.docs.map(d => d.id) : []);
       _cym = cymS && cymS.exists ? cymS.data() : null;
       /* Por propiedad, la foto más vieja del rango. La diferencia contra el valor
          de hoy es el movimiento de la semana. Si no hay fotos todavía —el proceso
@@ -599,6 +611,7 @@
           tipo: p.type || '', estado: p.status || 'available',
           destacada, diasDest: destacada && typeof window.diasDeDestacado === 'function' ? window.diasDeDestacado(p) : null,
           agente: p.ownerName || '',
+          asociado: p.asociado === true || uidsAsoc.has(p.ownerId),
           views, clics, dias, cML, cIC, consultas, vML, wML, qML, cCYM, sinResp,
           views30, clics30, cML30, cIC30, cCYM30, vCYM, wCYM, tCYM,
           /* Totales de TODAS las fuentes. La conversión con solo la web daba 0%
@@ -623,6 +636,7 @@
           conv: (views + vML + vCYM) > 0 ? ((clics + wML + wCYM + tCYM + consultas + qML) / (views + vML + vCYM) * 100) : null
         });
       });
+      document.getElementById('grpCartera').hidden = !_props.some(p => p.asociado);
       if (!document.getElementById('btnML').disabled) document.getElementById('estadoML').textContent = textoML();
       if (!document.getElementById('btnCYM').disabled) document.getElementById('estadoCYM').textContent = textoCYM();
       pintar();
@@ -636,6 +650,7 @@
   function filtradas(){
     const q = document.getElementById('fTexto').value.trim().toLowerCase();
     return _props.filter(p =>
+      p.asociado === (FILTRO.cartera === 'asociados') &&
       (!FILTRO.tipo || p.tipo === FILTRO.tipo) && (!FILTRO.estado || p.estado === FILTRO.estado) &&
       (!FILTRO.dest || (FILTRO.dest === 'si' ? p.destacada : !p.destacada)) &&
       (!q || (p.titulo + ' ' + p.barrio + ' ' + p.agente).toLowerCase().includes(q)));
@@ -672,6 +687,10 @@
     if (lt) lt.innerHTML = _hayHistorial
       ? '<span class="tend sube">▲</span> Lo que subió en los últimos días.'
       : 'Sin historial todavía: la tendencia aparece cuando el proceso diario lleve unos días corriendo.';
+    const deAsoc = FILTRO.cartera === 'asociados';
+    document.getElementById('topTit').textContent = deAsoc ? 'Las más calientes de los asociados' : 'Las más calientes';
+    document.getElementById('topSub').textContent = 'Interés por día publicado. ' +
+      (deAsoc ? 'Solo propiedades de agentes asociados.' : 'Las de arriba son donde más rinde invertir.');
     pintarTop(l); pintarPortales(l); pintarFrias(l); pintarTabla(l);
   }
 
