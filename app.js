@@ -1138,6 +1138,7 @@
     sanearDespublicaciones();
     renderNotifications();
     if (nuevas.length) anunciarNuevas(nuevas);
+    marcarVistasAlAbrir();
     aplicarAvisoPendiente();
   }
   // Una sola lista, de la más nueva a la más vieja (la usan también las
@@ -1235,6 +1236,7 @@
     _notifsCargadas = false;
     _notifVivas = []; _notifViejas = []; _notifSueltas = []; _notifHayMasViejas = false; _notifCargandoMas = false;
     _notifAnunciadas.clear();
+    _resaltadas = null; _dejadasSinLeer.clear(); _vistasAgente.clear();
     _notifCarpeta = null; _notifFamilia = null; _carpetasConHistorial = false;
     detenerAvisosAsociados();
     detenerRelojPanel();
@@ -1342,7 +1344,7 @@
         (txt ? `<div class="nt-txt">${mvEsc(txt)}</div>` : '') +
         (abierta && datos ? `<div class="nt-txt">${mvEsc(datos)}</div>` : '') +
         `<div class="nt-pista"><span class="nt-etq nt-etq-ag"><i class="fas fa-handshake"></i> Le llegó a ${mvEsc(quien)}</span>` +
-          `<span class="nt-asoc-leida${n.read ? ' si' : ''}"><i class="fas ${n.read ? 'fa-check-double' : 'fa-circle'}"></i> ${n.read ? 'La leyó' : 'Sin leer'}</span></div>` +
+          htmlVista(n) + `</div>` +
         // Solo los de contacto: el resto de las acciones son del asociado.
         accionesNotif(n, { contacto: m.contacto }) +
       `</div>` +
@@ -1951,7 +1953,8 @@
     if (!ir || ir.a === 'expandir') {
       // Sin adónde ir (una consulta sin propiedad): se despliega el texto completo.
       if (_notifAbiertas.has(id)) _notifAbiertas.delete(id); else _notifAbiertas.add(id);
-      if (!n.read) marcarLeida(id); else renderNotifications();
+      marcarLeida(id);
+      renderNotifications();
       return;
     }
     const sale = ir.a === 'url' || ir.a === 'panel' || (ir.a === 'prop' && _esCelular());
@@ -1970,22 +1973,132 @@
   function handleNotificationClick(ni) { clicAviso(ni); }
   function handleCrmNotifClick(ni) { clicAviso(ni); }
 
+  // ---- Se marcan solas al abrir la campanita ----
+  // Lo que se ve en el panel queda leído (y con la hora, readAt), sin tener que
+  // tocarlo: así la Dirección sabe si el agente vio una consulta. Para que el que
+  // abre distinga igual lo nuevo, esas tarjetas siguen resaltadas media hora, o
+  // hasta que las toca. Quedan afuera las decisiones pendientes y lo que se dejó
+  // sin leer a mano. Cada uno marca solo SUS avisos: mirar los de otro no los toca.
+  const RESALTE_MS = 30 * 60000;
+  let _resaltadas = null;               // id -> cuándo se marcó sola (queda en este dispositivo)
+  const _dejadasSinLeer = new Set();
+  const _claveResalte = () => 'mvNotifNuevas_' + (currentUser ? currentUser.uid : '');
+  function _leerResaltadas() {
+    if (_resaltadas) return _resaltadas;
+    let o = {};
+    try { o = JSON.parse(localStorage.getItem(_claveResalte())) || {}; } catch (e) { /* sin storage */ }
+    _resaltadas = new Map(Object.entries(o).filter(([, ms]) => Date.now() - ms < RESALTE_MS));
+    return _resaltadas;
+  }
+  function _guardarResaltadas() {
+    try { localStorage.setItem(_claveResalte(), JSON.stringify(Object.fromEntries(_leerResaltadas()))); } catch (e) { /* sin storage */ }
+  }
+  // Nueva para quien mira: sin leer, o recién marcada sola.
+  function esNueva(n) { return !n.read || Date.now() - (_leerResaltadas().get(n.id) || 0) < RESALTE_MS; }
+  // Lo que se guarda al marcar leída. La hora es la de la primera vez.
+  function _datosLeida(n) { return n && n.readAt ? { read: true } : { read: true, readAt: new Date().toISOString() }; }
+  function _panelNotifAbierto() {
+    const d = document.getElementById('notificationDropdown');
+    return !!d && d.classList.contains('active');
+  }
+  function marcarVistasAlAbrir() {
+    // Con la pestaña tapada nadie la está viendo: se marcan al volver.
+    if (!currentUser || !_notifsCargadas || document.hidden || !_panelNotifAbierto()) return;
+    const nuevas = notifications.filter(n => !n.read && !_dejadasSinLeer.has(n.id) && !_esDecisionPendiente(n)
+      && !(n.type === 'cierre_pendiente' && !n.resuelta));
+    if (!nuevas.length) return;
+    const datos = new Map(nuevas.map(n => [n.id, _datosLeida(n)]));
+    nuevas.forEach(n => { _leerResaltadas().set(n.id, Date.now()); Object.assign(n, datos.get(n.id)); });
+    _guardarResaltadas();
+    renderNotifications();
+    escribirEnLotes([...datos.keys()], (b, ref) => b.update(ref, datos.get(ref.id))).then(fallidos => {
+      if (!fallidos.length) return;
+      console.warn('No se pudieron marcar como leídas:', fallidos.length);
+      fallidos.forEach(id => { const n = buscarAviso(id); if (n) n.read = false; });
+      renderNotifications();
+    });
+  }
+  document.addEventListener('visibilitychange', marcarVistasAlAbrir);
+
+  // ---- ¿El agente vio la consulta? (Dirección) ----
+  // De cada consulta hay una copia por destinatario, con el mismo id terminado en
+  // el uid de cada uno. Desde la copia propia se llega a la del agente dueño de la
+  // propiedad y se mira si la leyó. Las que ya la vieron no se vuelven a pedir; el
+  // resto se repregunta mientras el panel está abierto.
+  const _vistasAgente = new Map();      // id de la copia -> { pedida, existe, read, readAt }
+  function _idCopiaAgente(n) {
+    const yo = currentUser && currentUser.uid;
+    if (!yo || !isAdminUser() || !String(n.id).endsWith('_' + yo)) return '';
+    const du = duenoConsulta(n);
+    return du && du.uid && !du.direccion ? n.id.slice(0, -yo.length) + du.uid : '';
+  }
+  async function pedirVistasAgentes() {
+    if (!isAdminUser() || document.hidden || !_panelNotifAbierto()) return;
+    const ahora = Date.now();
+    const ids = [];
+    notifications.forEach(n => {
+      if (modeloNotif(n).fam !== 'consultas') return;
+      const id = _idCopiaAgente(n);
+      if (!id) return;
+      const v = _vistasAgente.get(id);
+      const vieja = ahora - _msDe(n.createdAt) > 7 * 86400000;
+      if (v && (v.read || v.readAt || vieja || ahora - v.pedida < 50000)) return;
+      _vistasAgente.set(id, Object.assign({}, v, { pedida: ahora }));
+      ids.push(id);
+    });
+    if (!ids.length) return;
+    const uid = currentUser.uid;
+    const tramos = [];
+    for (let i = 0; i < ids.length; i += 30) tramos.push(ids.slice(i, i + 30));
+    await Promise.all(tramos.map(async tramo => {
+      try {
+        const s = await db.collection('notifications').where(firebase.firestore.FieldPath.documentId(), 'in', tramo).get();
+        if (!currentUser || currentUser.uid !== uid) return;
+        s.docs.forEach(d => {
+          const x = d.data() || {};
+          _vistasAgente.set(d.id, { pedida: ahora, existe: true, read: !!x.read, readAt: x.readAt || '' });
+        });
+      } catch (e) { console.warn('No se pudo ver si los agentes leyeron las consultas:', e && e.message); }
+    }));
+    renderNotifications();
+  }
+  // "La vio hace 2 h" / "Todavía no la vio". Dejarla sin leer después no borra que la vio.
+  function htmlVista(x) {
+    const vio = !!(x.read || x.readAt);
+    let cuando = '';
+    if (x.readAt) {
+      const h = horaCorta(x.readAt);
+      cuando = !h ? '' : h === 'Ahora' ? ' recién' : /^\d+ (min|h|días?)$/.test(h) ? ' hace ' + h : ' el ' + h;
+    }
+    return `<span class="nt-asoc-leida${vio ? ' si' : ''}"><i class="fas ${vio ? 'fa-check-double' : 'fa-circle'}"></i> ${vio ? 'La vio' + cuando : 'Todavía no la vio'}</span>`;
+  }
+  // Sin la copia del agente (la borró, o la propiedad cambió de manos) no se dice nada.
+  function vistaDelAgente(n) {
+    const id = _idCopiaAgente(n), v = id && _vistasAgente.get(id);
+    return v && v.existe ? htmlVista(v) : '';
+  }
+
   // ---- Leída / no leída ----
   // Se marca en pantalla al instante y se guarda atrás; si no se pudo guardar,
   // vuelve como estaba.
   function marcarLeida(id, valor = true) {
     const n = buscarAviso(id);
-    if (!n || !!n.read === valor) return Promise.resolve();
-    n.read = valor;
+    if (!n) return Promise.resolve();
+    const estabaResaltada = _leerResaltadas().delete(id);
+    if (estabaResaltada) _guardarResaltadas();
+    if (valor) _dejadasSinLeer.delete(id); else _dejadasSinLeer.add(id);
+    if (!!n.read === valor) { if (estabaResaltada) renderNotifications(); return Promise.resolve(); }
+    const datos = valor ? _datosLeida(n) : { read: false };
+    Object.assign(n, datos);
     renderNotifications();
-    return db.collection('notifications').doc(id).update({ read: valor }).catch(e => {
+    return db.collection('notifications').doc(id).update(datos).catch(e => {
       if (e && e.code === 'not-found') { quitarAvisosLocales([id]); renderNotifications(); return; }
       n.read = !valor;
       renderNotifications();
       console.warn('No se pudo marcar la notificación:', e && e.message);
     });
   }
-  function alternarLeida(id) { const n = buscarAviso(id); if (n) marcarLeida(id, !n.read); }
+  function alternarLeida(id) { const n = buscarAviso(id); if (n) marcarLeida(id, esNueva(n)); }
 
   // Escribe en lotes de a 400 (Firestore acepta hasta 500 por lote). Si un lote
   // falla (por ejemplo, un aviso que otro dispositivo ya borró), ese tramo se
@@ -2017,16 +2130,18 @@
     if (!currentUser) return;
     // Con una carpeta abierta, solo las de esa carpeta.
     const enCarpeta = !!_notifCarpeta;
-    const cuales = (enCarpeta ? avisosDeCarpeta() : notifications).filter(n => !n.read);
+    const cuales = (enCarpeta ? avisosDeCarpeta() : notifications).filter(esNueva);
     const ids = new Set(cuales.map(n => n.id));
-    cuales.forEach(n => { n.read = true; });
+    const datos = new Map(cuales.filter(n => !n.read).map(n => [n.id, _datosLeida(n)]));
+    cuales.forEach(n => { _leerResaltadas().delete(n.id); _dejadasSinLeer.delete(n.id); Object.assign(n, datos.get(n.id)); });
+    _guardarResaltadas();
     renderNotifications();
     if (!enCarpeta) try {
       const s = await db.collection('notifications').where('ownerId', '==', currentUser.uid).where('read', '==', false).get();
-      s.docs.forEach(d => ids.add(d.id));
+      s.docs.forEach(d => { ids.add(d.id); if (!datos.has(d.id)) datos.set(d.id, _datosLeida(d.data())); });
     } catch (err) { console.warn('No se pudieron buscar las anteriores sin leer:', err && err.message); }
     if (!ids.size) return;
-    const fallidos = await escribirEnLotes([...ids], (b, ref) => b.update(ref, { read: true }));
+    const fallidos = await escribirEnLotes([...datos.keys()], (b, ref) => b.update(ref, datos.get(ref.id)));
     if (fallidos.length) {
       fallidos.forEach(id => { const n = buscarAviso(id); if (n) n.read = false; });
       renderNotifications();
@@ -2138,7 +2253,7 @@
   // que escribe el servidor (functions/index.js) en ese tipo de aviso.
   // ==========================================================================
   const CARPETAS_HISTORIAL = 150;       // avisos viejos que se traen al abrirlas
-  let _notifFamilia = null;             // categoría elegida en Todas o Sin leer (null = todas)
+  let _notifFamilia = null;             // categoría elegida en Todas o Nuevas (null = todas)
   let _notifCarpeta = null;             // clave de la carpeta abierta (null = la lista de carpetas)
   let _carpetasConHistorial = false;
   const _TIPOS_MIOS = new Set(['crm_seguimiento', 'crm_pausa', 'crm_consultas', 'retiro_estado', 'canje_estado',
@@ -2200,7 +2315,7 @@
       let f = m.get(c.clave);
       if (!f) { f = Object.assign({ avisos: [], sinLeer: 0 }, c); m.set(c.clave, f); }
       f.avisos.push(n);
-      if (!n.read) f.sinLeer++;
+      if (esNueva(n)) f.sinLeer++;
     });
     const orden = (f) => f.clave === 'mios' ? 0 : f.clave === 'general' ? 2 : 1;
     return [...m.values()].sort((a, b) => orden(a) - orden(b) || (b.sinLeer > 0) - (a.sinLeer > 0)
@@ -2227,7 +2342,7 @@
         `<div class="nt-ctx">${mvEsc(ultimo)}</div>` +
         `<div class="nt-pista"><span>${f.avisos.length === 1 ? '1 aviso' : f.avisos.length + ' avisos'}</span></div>` +
       `</div>` +
-      (f.sinLeer ? `<span class="nt-chip-n" title="Sin leer">${f.sinLeer > 99 ? '99+' : f.sinLeer}</span>` : '') +
+      (f.sinLeer ? `<span class="nt-chip-n" title="Nuevas">${f.sinLeer > 99 ? '99+' : f.sinLeer}</span>` : '') +
       `<i class="fas fa-chevron-right nt-carpeta-ir"></i>` +
     `</div>`;
   }
@@ -2268,11 +2383,11 @@
     return 'Anteriores';
   }
   function _puntoLeida(n) {
-    return `<button class="nt-punto" data-acc="leida" title="${n.read ? 'Marcar como no leída' : 'Marcar como leída'}" aria-label="${n.read ? 'Marcar como no leída' : 'Marcar como leída'}"></button>`;
+    return `<button class="nt-punto" data-acc="leida" title="${esNueva(n) ? 'Marcar como leída' : 'Marcar como no leída'}" aria-label="${esNueva(n) ? 'Marcar como leída' : 'Marcar como no leída'}"></button>`;
   }
   function _claseItem(n, extra) {
     const foco = _notifFoco && _notifFoco.id === n.id && Date.now() < _notifFoco.hasta;
-    return 'nt-item' + (n.read ? '' : ' nt-nueva') + (foco ? ' nt-foco' : '') + (_notifAbiertas.has(n.id) ? ' nt-abierta' : '') + (extra ? ' ' + extra : '');
+    return 'nt-item' + (esNueva(n) ? ' nt-nueva' : '') + (foco ? ' nt-foco' : '') + (_notifAbiertas.has(n.id) ? ' nt-abierta' : '') + (extra ? ' ' + extra : '');
   }
   function avatarNotif(n, m) {
     const foto = n.userPhoto ? safeUrl(n.userPhoto) : '';
@@ -2305,6 +2420,8 @@
     if (carpeta) p.push(carpeta);
     else if (m.etiqueta) p.push(`<span class="nt-etq${m.etiquetaAgente ? ' nt-etq-ag' : ''}"><i class="fas ${m.etiquetaAgente ? 'fa-user-tie' : 'fa-house-user'}"></i> ${mvEsc(m.etiqueta)}</span>`);
     if (m.agente && !carpeta) p.push(`<span><i class="fas fa-user-tie"></i> ${mvEsc(m.agente)}</span>`);
+    const vista = n && m.fam === 'consultas' ? vistaDelAgente(n) : '';
+    if (vista) p.push(vista);
     if (m.pista) p.push(`<span><i class="fas fa-circle-info"></i> ${mvEsc(m.pista)}</span>`);
     return p.length ? `<div class="nt-pista">${p.join('')}</div>` : '';
   }
@@ -2374,9 +2491,13 @@
   }
   function renderNotifications() {
     const l = document.getElementById('notificationList');
-    const uc = notifications.filter(n => !n.read).length;
+    // El número rojo cuenta lo sin leer; adentro del panel se cuenta lo nuevo, que
+    // incluye lo que se marcó solo al abrir.
+    const sinLeerTotal = notifications.filter(n => !n.read).length;
+    const uc = notifications.filter(esNueva).length;
     const cursor = _cursorNotif();
-    pintarContadores(uc, !!(uc && hayMasAtras() && cursor && !cursor.read));
+    pintarContadores(sinLeerTotal, !!(sinLeerTotal && hayMasAtras() && cursor && !cursor.read));
+    pedirVistasAgentes();
     if (!l) return;
     conectarPanelNotif();
     // Cabecera: cuántas nuevas y qué acciones tienen sentido.
@@ -2388,12 +2509,12 @@
     const deCarpeta = avisosDeCarpeta();
     const bl = document.getElementById('ntBtnLeidas');
     if (bl) {
-      bl.disabled = _notifCarpeta ? !deCarpeta.some(n => !n.read) : !uc;
+      bl.disabled = _notifCarpeta ? !deCarpeta.some(esNueva) : !uc;
       bl.title = _notifCarpeta ? 'Marcar como leídas las de esta carpeta' : 'Marcar todas como leídas';
       bl.setAttribute('aria-label', bl.title);
     }
     const bd = document.getElementById('ntBtnBorrar'); if (bd) bd.classList.toggle('hidden', !!_notifCarpeta);
-    if (bd) bd.disabled = !notifications.some(n => n.read && !_esDecisionPendiente(n));
+    if (bd) bd.disabled = !notifications.some(n => !esNueva(n) && !_esDecisionPendiente(n));
     const bp = document.getElementById('ntBtnPortales'); if (bp) bp.classList.toggle('hidden', !isAdminUser());
     const fb = document.getElementById('notifFiltrosBar');
     // Mientras llega la primera respuesta no se dice "no hay": todavía no se sabe.
@@ -2403,15 +2524,15 @@
       return;
     }
     const banner = bannerPushPanel();
-    // Arriba, las pestañas (qué lista se mira): Todas, Sin leer, Por agente
+    // Arriba, las pestañas (qué lista se mira): Todas, Nuevas, Por agente
     // (Dirección) y Asociados (CEO). Abajo, las categorías, que achican la lista de
-    // Todas o de Sin leer. En las otras dos pestañas no van.
+    // Todas o de Nuevas. En las otras dos pestañas no van.
     const verAsoc = esCEO() && (_asocCargados || _asocUnsubs.length);
     const nAsoc = verAsoc ? asocNuevos() : 0;
     const num = (n) => n ? `<span class="nt-chip-n">${n > 99 ? '99+' : n}</span>` : '';
     const barraDe = (activa, categorias) => {
       const tab = (k, t, n) => `<button class="nt-tab${activa === k ? ' active' : ''}" data-filtro="${k}" aria-pressed="${activa === k}">${t}${num(n)}</button>`;
-      return `<div class="nt-tabs">${tab('todas', 'Todas', 0)}${tab('sinleer', 'Sin leer', uc)}${isAdminUser() ? tab('agentes', 'Por agente', 0) : ''}${verAsoc ? tab('asociados', 'Asociados', nAsoc) : ''}</div>` +
+      return `<div class="nt-tabs">${tab('todas', 'Todas', 0)}${tab('sinleer', 'Nuevas', uc)}${isAdminUser() ? tab('agentes', 'Por agente', 0) : ''}${verAsoc ? tab('asociados', 'Asociados', nAsoc) : ''}</div>` +
         (categorias ? `<div class="nt-cats">${categorias}</div>` : '');
     };
     if (window._notifFiltro === 'asociados' && !verAsoc) window._notifFiltro = 'todas';
@@ -2429,7 +2550,7 @@
     // Categorías: una por familia que tenga avisos (con sus no leídas).
     const modelos = new Map(notifications.map(n => [n.id, modeloNotif(n)]));
     const cuenta = {}, sinLeer = {};
-    notifications.forEach(n => { const f = modelos.get(n.id).fam; cuenta[f] = (cuenta[f] || 0) + 1; if (!n.read) sinLeer[f] = (sinLeer[f] || 0) + 1; });
+    notifications.forEach(n => { const f = modelos.get(n.id).fam; cuenta[f] = (cuenta[f] || 0) + 1; if (esNueva(n)) sinLeer[f] = (sinLeer[f] || 0) + 1; });
     let filtro = window._notifFiltro || 'todas';
     if (filtro !== 'sinleer' && !(filtro === 'agentes' && isAdminUser())) filtro = 'todas';
     window._notifFiltro = filtro;
@@ -2451,11 +2572,11 @@
       const f = Object.assign({ avisos: deCarpeta }, deCarpeta.length ? carpetaDeAviso(deCarpeta[0]) : { clave: _notifCarpeta });
       if (fb) fb.innerHTML = `<div class="nt-carpeta-cab"><button data-carpeta="" title="Volver a las carpetas" aria-label="Volver a las carpetas"><i class="fas fa-arrow-left"></i></button>${_avatarCarpeta(f)}<b>${mvEsc(_nombreCarpeta(f))}</b><span>${deCarpeta.length === 1 ? '1 aviso' : deCarpeta.length + ' avisos'}</span></div>`;
     } else if (fb) fb.innerHTML = barra;
-    const visibles = _notifCarpeta ? deCarpeta : notifications.filter(n => (filtro !== 'sinleer' || !n.read) && (!_notifFamilia || modelos.get(n.id).fam === _notifFamilia));
+    const visibles = _notifCarpeta ? deCarpeta : notifications.filter(n => (filtro !== 'sinleer' || esNueva(n)) && (!_notifFamilia || modelos.get(n.id).fam === _notifFamilia));
     let html = _notifCarpeta ? '' : banner;
     if (!visibles.length) {
       html += filtro === 'sinleer'
-        ? _vacio('fa-circle-check', 'Estás al día', _notifFamilia ? 'No te queda nada sin leer en esta categoría.' : 'No tenés notificaciones sin leer.')
+        ? _vacio('fa-circle-check', 'Estás al día', _notifFamilia ? 'No hay nada nuevo en esta categoría.' : 'No tenés notificaciones nuevas.')
         : _vacio('fa-bell-slash', 'Nada por acá', 'No hay notificaciones en esta categoría.');
     } else {
       let grupo = '';
@@ -3077,6 +3198,7 @@
     } finally {
       _notifCargandoMas = false;
       renderNotifications();
+      marcarVistasAlAbrir();
     }
   }
 
@@ -3101,7 +3223,8 @@
     }
     abrirPanelNotif();
     if (!n) return;
-    if (!n.read) marcarLeida(n.id); else renderNotifications();
+    marcarLeida(n.id);
+    renderNotifications();
     requestAnimationFrame(() => {
       const el = document.querySelector('.nt-item[data-id="' + _cssId(n.id) + '"]');
       if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' });
@@ -3166,7 +3289,7 @@
     o.classList.toggle('active', isOpen);
     if (isOpen && window.matchMedia('(max-width: 640px)').matches) _notifLock();
     if (!isOpen) { _notifUnlock(); detenerRelojPanel(); }
-    if (isOpen) { renderNotifications(); loadNotifications(); iniciarRelojPanel(); }
+    if (isOpen) { renderNotifications(); marcarVistasAlAbrir(); loadNotifications(); iniciarRelojPanel(); }
   }
 
   // Navegación de la barra inferior móvil (Inicio · Consultas · Perfil · Menú)
@@ -7818,8 +7941,9 @@
     if (!x) return;
     // Se marca leída al resolverla: si no, la bandeja nunca se vacía.
     if (x._n && x._n.id){
-      db.collection('notifications').doc(x._n.id).update({ read:true }).catch(()=>{});
-      x._n.read = true;
+      const datos = _datosLeida(x._n);
+      db.collection('notifications').doc(x._n.id).update(datos).catch(()=>{});
+      Object.assign(x._n, datos);
     }
     try { x.ir(); } catch(e){ console.warn('bandeja ir:', e); }
   }
@@ -9839,11 +9963,11 @@
     if (e && e.stopPropagation) e.stopPropagation();
     if (!currentUser) return;
     if (!confirm('¿Borrar las notificaciones que ya leíste?\n\nLas que no leíste y las decisiones pendientes se quedan.')) return;
-    const ids = new Set(notifications.filter(n => n.read && !_esDecisionPendiente(n)).map(n => n.id));
+    const ids = new Set(notifications.filter(n => !esNueva(n) && !_esDecisionPendiente(n)).map(n => n.id));
     try {
       // También las leídas que no están cargadas (más viejas que las de la lista).
       const s = await db.collection('notifications').where('ownerId', '==', currentUser.uid).where('read', '==', true).get();
-      s.docs.forEach(d => { if (!_esDecisionPendiente({ id: d.id, ...d.data() })) ids.add(d.id); });
+      s.docs.forEach(d => { const n = { id: d.id, ...d.data() }; if (!esNueva(n) && !_esDecisionPendiente(n)) ids.add(d.id); });
     } catch (err) { console.warn('No se pudieron buscar las anteriores leídas:', err && err.message); }
     if (!ids.size) { showToast('Nada para borrar', 'No hay notificaciones leídas', 'fa-info-circle'); return; }
     const lista = [...ids];
