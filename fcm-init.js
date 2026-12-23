@@ -177,7 +177,7 @@
   function marcarLeida(id) {
     if (!id || typeof firebase === 'undefined' || !firebase.auth || !firebase.firestore) return;
     function hacer() {
-      try { firebase.firestore().collection('notifications').doc(id).update({ read: true }).catch(function () {}); } catch (e) { /* sin permiso */ }
+      try { firebase.firestore().collection('notifications').doc(id).update({ read: true, readAt: new Date().toISOString() }).catch(function () {}); } catch (e) { /* sin permiso */ }
     }
     if (firebase.auth().currentUser) { hacer(); return; }
     var off = firebase.auth().onAuthStateChanged(function (u) {
