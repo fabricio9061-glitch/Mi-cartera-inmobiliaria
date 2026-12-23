@@ -1235,7 +1235,7 @@
     _notifsCargadas = false;
     _notifVivas = []; _notifViejas = []; _notifSueltas = []; _notifHayMasViejas = false; _notifCargandoMas = false;
     _notifAnunciadas.clear();
-    _notifCarpeta = null; _carpetasConHistorial = false;
+    _notifCarpeta = null; _notifFamilia = null; _carpetasConHistorial = false;
     detenerAvisosAsociados();
     detenerRelojPanel();
     pintarContadores(0, false);
@@ -2129,7 +2129,7 @@
   // ==========================================================================
   // CARPETAS POR AGENTE (solo Dirección)
   // --------------------------------------------------------------------------
-  // A la Dirección le llega lo de todo el equipo mezclado. El chip "Por agente"
+  // A la Dirección le llega lo de todo el equipo mezclado. La pestaña "Por agente"
   // lo junta en una carpeta por persona, más "Mis avisos" (sus propiedades, sus
   // clientes) y "Generales" (lo que no es de ningún agente: postulaciones,
   // solicitudes del sitio, consultas sin propiedad). Las tarjetas llevan además
@@ -2138,6 +2138,7 @@
   // que escribe el servidor (functions/index.js) en ese tipo de aviso.
   // ==========================================================================
   const CARPETAS_HISTORIAL = 150;       // avisos viejos que se traen al abrirlas
+  let _notifFamilia = null;             // categoría elegida en Todas o Sin leer (null = todas)
   let _notifCarpeta = null;             // clave de la carpeta abierta (null = la lista de carpetas)
   let _carpetasConHistorial = false;
   const _TIPOS_MIOS = new Set(['crm_seguimiento', 'crm_pausa', 'crm_consultas', 'retiro_estado', 'canje_estado',
@@ -2402,32 +2403,43 @@
       return;
     }
     const banner = bannerPushPanel();
-    // Apartado "Asociados" (solo el CEO): chip al final y su propia lista.
+    // Arriba, las pestañas (qué lista se mira): Todas, Sin leer, Por agente
+    // (Dirección) y Asociados (CEO). Abajo, las categorías, que achican la lista de
+    // Todas o de Sin leer. En las otras dos pestañas no van.
     const verAsoc = esCEO() && (_asocCargados || _asocUnsubs.length);
     const nAsoc = verAsoc ? asocNuevos() : 0;
-    const chipAsoc = (act) => verAsoc ? `<button class="notif-chip notif-chip-asoc${act ? ' active' : ''}" data-filtro="asociados"><i class="fas fa-handshake"></i> Asociados${nAsoc ? `<span class="nt-chip-n">${nAsoc > 99 ? '99+' : nAsoc}</span>` : ''}</button>` : '';
+    const num = (n) => n ? `<span class="nt-chip-n">${n > 99 ? '99+' : n}</span>` : '';
+    const barraDe = (activa, categorias) => {
+      const tab = (k, t, n) => `<button class="nt-tab${activa === k ? ' active' : ''}" data-filtro="${k}" aria-pressed="${activa === k}">${t}${num(n)}</button>`;
+      return `<div class="nt-tabs">${tab('todas', 'Todas', 0)}${tab('sinleer', 'Sin leer', uc)}${isAdminUser() ? tab('agentes', 'Por agente', 0) : ''}${verAsoc ? tab('asociados', 'Asociados', nAsoc) : ''}</div>` +
+        (categorias ? `<div class="nt-cats">${categorias}</div>` : '');
+    };
     if (window._notifFiltro === 'asociados' && !verAsoc) window._notifFiltro = 'todas';
     if (window._notifFiltro === 'asociados') {
       _asocMarcarVisto();
-      if (fb) fb.innerHTML = `<div class="notif-filtros"><button class="notif-chip" data-filtro="todas">Mis notificaciones${uc ? `<span class="nt-chip-n">${uc > 99 ? '99+' : uc}</span>` : ''}</button>${chipAsoc(true)}</div>`;
+      if (fb) fb.innerHTML = barraDe('asociados');
       l.innerHTML = htmlListaAsociados();
       return;
     }
     if (!notifications.length) {
-      if (fb) fb.innerHTML = verAsoc ? `<div class="notif-filtros"><button class="notif-chip active" data-filtro="todas">Todas</button>${chipAsoc(false)}</div>` : '';
+      if (fb) fb.innerHTML = verAsoc ? barraDe('todas') : '';
       l.innerHTML = banner + _vacio('fa-bell', 'No tenés notificaciones', 'Acá te avisamos de consultas nuevas, clientes para recontactar y novedades de tus propiedades.');
       return;
     }
-    // Filtros: Todas, Sin leer y una por familia que tenga avisos (con sus no leídas).
+    // Categorías: una por familia que tenga avisos (con sus no leídas).
     const modelos = new Map(notifications.map(n => [n.id, modeloNotif(n)]));
     const cuenta = {}, sinLeer = {};
     notifications.forEach(n => { const f = modelos.get(n.id).fam; cuenta[f] = (cuenta[f] || 0) + 1; if (!n.read) sinLeer[f] = (sinLeer[f] || 0) + 1; });
     let filtro = window._notifFiltro || 'todas';
-    if (filtro === 'all') filtro = 'todas';
-    if (filtro !== 'todas' && filtro !== 'sinleer' && !(filtro === 'agentes' && isAdminUser()) && !cuenta[filtro]) filtro = 'todas';
+    if (filtro !== 'sinleer' && !(filtro === 'agentes' && isAdminUser())) filtro = 'todas';
     window._notifFiltro = filtro;
-    const chip = (k, t, num) => `<button class="notif-chip${filtro === k ? ' active' : ''}" data-filtro="${k}">${t}${num ? `<span class="nt-chip-n">${num > 99 ? '99+' : num}</span>` : ''}</button>`;
-    const barra = `<div class="notif-filtros">${chip('todas', 'Todas', 0)}${chip('sinleer', 'Sin leer', uc)}${isAdminUser() ? chip('agentes', '<i class="fas fa-folder"></i> Por agente', 0) : ''}${_NT_FAMILIAS.filter(([k]) => cuenta[k]).map(([k, t]) => chip(k, t, sinLeer[k] || 0)).join('')}${chipAsoc(false)}</div>`;
+    if (_notifFamilia && !cuenta[_notifFamilia]) _notifFamilia = null;
+    const familias = _NT_FAMILIAS.filter(([k]) => cuenta[k]);
+    // Tocar la categoría activa la saca. Con una sola no hay nada para elegir.
+    const cats = filtro !== 'agentes' && familias.length > 1
+      ? familias.map(([k, t]) => `<button class="nt-cat${_notifFamilia === k ? ' active' : ''}" data-familia="${k}" aria-pressed="${_notifFamilia === k}">${t}${num(sinLeer[k])}</button>`).join('') : '';
+    if (!cats) _notifFamilia = null;
+    const barra = barraDe(filtro, cats);
     const pie = hayMasAtras()
       ? `<div class="nt-pie"><button class="nt-mas" data-acc="mas"${_notifCargandoMas ? ' disabled' : ''}>${_notifCargandoMas ? '<i class="fas fa-spinner fa-spin"></i> Cargando…' : 'Ver anteriores'}</button></div>` : '';
     if (filtro === 'agentes' && !_notifCarpeta) {
@@ -2439,11 +2451,11 @@
       const f = Object.assign({ avisos: deCarpeta }, deCarpeta.length ? carpetaDeAviso(deCarpeta[0]) : { clave: _notifCarpeta });
       if (fb) fb.innerHTML = `<div class="nt-carpeta-cab"><button data-carpeta="" title="Volver a las carpetas" aria-label="Volver a las carpetas"><i class="fas fa-arrow-left"></i></button>${_avatarCarpeta(f)}<b>${mvEsc(_nombreCarpeta(f))}</b><span>${deCarpeta.length === 1 ? '1 aviso' : deCarpeta.length + ' avisos'}</span></div>`;
     } else if (fb) fb.innerHTML = barra;
-    const visibles = _notifCarpeta ? deCarpeta : notifications.filter(n => filtro === 'todas' || (filtro === 'sinleer' ? !n.read : modelos.get(n.id).fam === filtro));
+    const visibles = _notifCarpeta ? deCarpeta : notifications.filter(n => (filtro !== 'sinleer' || !n.read) && (!_notifFamilia || modelos.get(n.id).fam === _notifFamilia));
     let html = _notifCarpeta ? '' : banner;
     if (!visibles.length) {
       html += filtro === 'sinleer'
-        ? _vacio('fa-circle-check', 'Estás al día', 'No tenés notificaciones sin leer.')
+        ? _vacio('fa-circle-check', 'Estás al día', _notifFamilia ? 'No te queda nada sin leer en esta categoría.' : 'No tenés notificaciones sin leer.')
         : _vacio('fa-bell-slash', 'Nada por acá', 'No hay notificaciones en esta categoría.');
     } else {
       let grupo = '';
@@ -2506,7 +2518,14 @@
     });
     if (fb) fb.addEventListener('click', (ev) => {
       const c = ev.target.closest('[data-filtro]');
-      if (c) { _notifCarpeta = null; setNotifFiltro(c.getAttribute('data-filtro')); return; }
+      const cat = ev.target.closest('[data-familia]');
+      if (cat) {
+        const k = cat.getAttribute('data-familia');
+        _notifFamilia = _notifFamilia === k ? null : k;
+        setNotifFiltro(window._notifFiltro);
+        return;
+      }
+      if (c) { _notifCarpeta = null; _notifFamilia = null; setNotifFiltro(c.getAttribute('data-filtro')); return; }
       if (ev.target.closest('[data-carpeta]')) abrirCarpeta(null);   // la flecha de volver
     });
   }
@@ -3077,6 +3096,7 @@
     }
     if (n) {
       window._notifFiltro = 'todas';
+      _notifFamilia = null;
       _notifFoco = { id: n.id, hasta: Date.now() + 2600 };
     }
     abrirPanelNotif();
