@@ -639,7 +639,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-functions-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-storage-compat.js"></script>
 <script src="rangos.js?v=20261128a"></script>
-<script src="finanzas-equipo.js?v=20261128a"></script>
+<script src="finanzas-equipo.js?v=20261222a"></script>
 <script>
   var firebaseConfig = {
     apiKey: "AIzaSyDnCQLlJuBtZqXNwYILio9a8ltb972bXzQ",
@@ -656,6 +656,10 @@
 
   // ---- Utilidades ----
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+  // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+  // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+  function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
   function escA(s){ return esc(s).replace(/'/g,'&#39;'); }
   function iniciales(n){ var p=String(n||'?').trim().split(/\s+/); return ((p[0]||'?')[0]+(p.length>1?p[p.length-1][0]:'')).toUpperCase(); }
   function toast(m){ var t=document.getElementById('toast'); t.textContent=m; t.classList.add('on'); setTimeout(()=>t.classList.remove('on'),2600); }
@@ -1023,8 +1027,8 @@
             '<div class="id"><div class="id-n"><b>'+esc(u.name||'Sin nombre')+'</b><span class="chip warn">Pendiente</span></div>' +
             '<div class="id-s">'+esc(u.email||'')+(u.createdAt?' · solicitó '+hace(u.createdAt):'')+'</div></div>' +
             (puedoAdministrar(u)
-              ? '<button class="bd-btn" onclick="aprobar(\''+escA(u.id)+'\')">Aprobar</button>' +
-                '<button class="kb" onclick="menuPendiente(event,\''+escA(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>'
+              ? '<button class="bd-btn" onclick="aprobar(\''+escJ(u.id)+'\')">Aprobar</button>' +
+                '<button class="kb" onclick="menuPendiente(event,\''+escJ(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>'
               : '') +
             '</div>').join('') + '</div>';
       }
@@ -1058,7 +1062,7 @@
             '<div class="id"><div class="id-n"><b>'+esc(h.nombre || 'Agente sin nombre')+'</b><span class="chip gris">Cuenta eliminada</span></div>' +
             '<div class="id-s">'+[h.props ? tx(h.props, 'propiedad publicada', 'propiedades publicadas') : '', h.cerr ? tx(h.cerr, 'cerrada o dada de baja', 'cerradas o dadas de baja') : '', h.clis ? tx(h.clis, 'cliente', 'clientes') : '',
               h.vis ? tx(h.vis, 'visita agendada', 'visitas agendadas') : ''].filter(Boolean).join(' · ')+'</div></div>' +
-            '<button class="bd-btn pri" onclick="traspasar(\''+escA(h.uid)+'\')"><i class="fas fa-right-left"></i> Reasignar</button>' +
+            '<button class="bd-btn pri" onclick="traspasar(\''+escJ(h.uid)+'\')"><i class="fas fa-right-left"></i> Reasignar</button>' +
             '</div>').join('') + '</div>';
       }
       html += '<div class="ad-sec"><span>Equipo</span><b>'+equipo.length+'</b><i></i></div>' +
@@ -1183,10 +1187,12 @@
       '<div class="mets">' +
         '<div class="met" title="'+escA(detalleProps(det))+'"><b'+(nProps?'':' class="nada"')+'>'+(nProps||'—')+'</b><span>Propiedades</span></div>' +
         '<div class="met"><b'+(nClis?'':' class="nada"')+'>'+(nClis||'—')+'</b><span>Clientes</span></div>' +
-        '<div class="met"><b'+(saldo>0?' class="ok"':' class="nada"')+'>'+(saldo>0?plata(saldo,'USD'):'—')+'</b><span>A cobrar</span></div>' +
+        (saldoReal(u) <= -1
+          ? '<div class="met" title="Retiró o pidió más de lo que ganó"><b style="color:var(--bad)">−'+plata(-saldoReal(u),'USD')+'</b><span>De más</span></div>'
+          : '<div class="met"><b'+(saldo>0?' class="ok"':' class="nada"')+'>'+(saldo>0?plata(saldo,'USD'):'—')+'</b><span>A cobrar</span></div>') +
         '<div class="met"><b>'+esc(com)+'</b><span>Comisión</span></div>' +
       '</div>' +
-      '<button class="kb" onclick="menuAgente(event,\''+escA(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>' +
+      '<button class="kb" onclick="menuAgente(event,\''+escJ(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</div>';
   }
 
@@ -1208,7 +1214,7 @@
         metBoosts(u.id) +
         '<div class="met" title="'+escA(vencido ? 'La cuota está vencida: no puede subir ni editar propiedades' : hasta ? 'Cuota paga' : 'Cargá la fecha en Cuota y rango')+'">'+cuota+'<span>'+(vencido?'Venció':'Pagado hasta')+'</span></div>' +
       '</div>' +
-      '<button class="kb" onclick="menuAgente(event,\''+escA(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>' +
+      '<button class="kb" onclick="menuAgente(event,\''+escJ(u.id)+'\')"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</div>';
   }
 
@@ -1216,6 +1222,8 @@
   // Sin el cálculo (la COO, o si falló la lectura) da 0 y la columna muestra "—".
   var _fin = null;
   function saldoDe(u){ var f = _fin && _fin[u.id]; return f ? f.usd : 0; }
+  // Lo que cobró o pidió de más: el saldo real, cuando da negativo.
+  function saldoReal(u){ var f = _fin && _fin[u.id]; return f ? f.usdReal : 0; }
 
   var _eqDatos = null;
   function filtrarEquipo(){
@@ -1594,6 +1602,11 @@
     if (!f){ toast('No se pudo calcular el saldo. Recargá la página.'); return; }
     var m = function(n){ return Math.round(n||0).toLocaleString('es-UY'); };
     var sg = function(n){ return n > 0 ? '+' : n < 0 ? '−' : ''; };
+    // En rojo y con el signo cuando retiró o canjeó más de lo que ganó.
+    var tot = function(n, f1, etq){
+      var neg = Math.round(n) < 0;
+      return '<div><b'+(neg?' style="color:var(--bad)"':'')+'>'+(neg?'−':'')+f1(Math.abs(n))+'</b><span>'+(neg?'De más':etq)+'</span></div>';
+    };
     var fila = function(txt, val, cls){ return '<div class="fi-l'+(cls?' '+cls:'')+'"><span>'+txt+'</span><span>'+val+'</span></div>'; };
     var aj = f.ajustes.map(function(a){
       var partes = [];
@@ -1605,9 +1618,9 @@
         '<button class="kb" title="Quitar ajuste" data-quitar="'+escA(a.id)+'"><i class="fas fa-xmark"></i></button></div>';
     }).join('');
     abrirPanel('Dinero y puntos · '+(u.name||'agente'),
-      '<div class="fi-tot"><div><b>'+plata(f.usd,'USD')+'</b><span>A cobrar</span></div>'+
-        '<div><b>'+plata(f.uyu,'UYU')+'</b><span>A cobrar</span></div>'+
-        '<div><b>'+m(f.pts)+'</b><span>Puntos</span></div></div>'+
+      '<div class="fi-tot">'+tot(f.usdReal, function(n){ return plata(n,'USD'); }, 'A cobrar')+
+        tot(f.uyuReal, function(n){ return plata(n,'UYU'); }, 'A cobrar')+
+        tot(f.ptsReal, m, 'Puntos')+'</div>'+
       '<div class="fi-sec">Desglose</div>'+
       fila('Ganado en cierres', plata(f.ganadoUSD,'USD')+' · '+plata(f.ganadoUYU,'UYU')+' · '+m(f.ganadoPts)+' pts')+
       ((f.ajUSD||f.ajUYU||f.ajPts) ? fila('Ajustes de la Dirección', sg(f.ajUSD)+plata(Math.abs(f.ajUSD),'USD')+' · '+sg(f.ajUYU)+plata(Math.abs(f.ajUYU),'UYU')+' · '+sg(f.ajPts)+m(Math.abs(f.ajPts))+' pts') : '')+
@@ -1925,7 +1938,7 @@
       '<div class="rv-rech-op">' + motivos.map(function(m){ return '<button type="button" onclick="revMotivo(this)">' + esc(m) + '</button>'; }).join('') + '</div>' +
       '<textarea id="rvMotivo" rows="3" maxlength="500" placeholder="Escribí qué tiene que corregir."></textarea>' +
       '<div class="rv-rech-acc"><button type="button" class="rv-b" onclick="revCancelarRechazo()">Cancelar</button>' +
-      '<button type="button" class="rv-b no" onclick="revConfirmarRechazo(\'' + escA(k) + '\')"><i class="fas fa-circle-xmark"></i> Rechazar y avisar</button></div></div>';
+      '<button type="button" class="rv-b no" onclick="revConfirmarRechazo(\'' + escJ(k) + '\')"><i class="fas fa-circle-xmark"></i> Rechazar y avisar</button></div></div>';
   }
 
   function accionesRev(r, k){
@@ -1936,11 +1949,11 @@
         ? '<a class="rv-b" href="tasador.html?corregir=' + encodeURIComponent(r._id) + '&agente=' + encodeURIComponent(r._uid) + '" title="Abrirla en el tasador para corregirla: le llega al agente corregida y aprobada"><i class="fas fa-pen-ruler"></i> Corregir</a>'
         : '<span class="rv-b off" title="Se mandó antes de que el tasador guardara todo lo cargado: para cambiarla, rechazala y que la vuelva a mandar."><i class="fas fa-pen-ruler"></i> Corregir</span>';
     }
-    h += '<button type="button" class="rv-b ic" aria-label="Más acciones" onclick="revMas(event,\'' + escA(k) + '\')"><i class="fas fa-ellipsis"></i></button>';
+    h += '<button type="button" class="rv-b ic" aria-label="Más acciones" onclick="revMas(event,\'' + escJ(k) + '\')"><i class="fas fa-ellipsis"></i></button>';
     var der = '';
     if (e === 'pendiente') {
-      der = _revRechazo === k ? '' : '<button type="button" class="rv-b no" onclick="revRechazar(\'' + escA(k) + '\')">Rechazar</button>' +
-        '<button type="button" class="rv-b ok" onclick="revAprobar(\'' + escA(k) + '\')"><i class="fas fa-check"></i> Aprobar</button>';
+      der = _revRechazo === k ? '' : '<button type="button" class="rv-b no" onclick="revRechazar(\'' + escJ(k) + '\')">Rechazar</button>' +
+        '<button type="button" class="rv-b ok" onclick="revAprobar(\'' + escJ(k) + '\')"><i class="fas fa-check"></i> Aprobar</button>';
     } else {
       var quien = r.revisadoPor ? ' por ' + revNombre(r.revisadoPor) : '';
       var cuando = r.revisadoAt ? ' ' + revFecha(r.revisadoAt) : (r.rechazadaAt ? ' ' + revFecha(r.rechazadaAt) : '');
@@ -1969,7 +1982,7 @@
         esTas && Number(res.incertidumbre) ? '± ' + revPct(res.incertidumbre) : ''].filter(Boolean).join(' · ');
       return '<article class="rv-card cerrada" data-k="' + escA(k) + '">' + cab +
         '<div class="rv-linea"><span>' + linea + '</span>' + (r.rechazada && r.motivoRechazo ? '<span class="rv-linea-mot">Motivo: ' + esc(r.motivoRechazo) + '</span>' : '') +
-        '<button type="button" class="rv-ver" onclick="revAbrir(\'' + escA(k) + '\')">Ver detalle <i class="fas fa-chevron-down"></i></button></div></article>';
+        '<button type="button" class="rv-ver" onclick="revAbrir(\'' + escJ(k) + '\')">Ver detalle <i class="fas fa-chevron-down"></i></button></div></article>';
     }
 
     var cuerpo = '';
@@ -2003,7 +2016,7 @@
     var motivo = r.rechazada && r.motivoRechazo ? '<div class="rv-motivo"><i class="fas fa-circle-xmark"></i><span><b>Motivo del rechazo:</b> ' + esc(r.motivoRechazo) + '</span></div>' : '';
     return '<article class="rv-card' + (e === 'pendiente' ? ' pend' : '') + '" data-k="' + escA(k) + '">' + cab + bloqueCorreccion(r) + motivo + cuerpo +
       formRechazo(r, k) + accionesRev(r, k) +
-      (e !== 'pendiente' && _revAbiertas[k] ? '<button type="button" class="rv-ver arriba" onclick="revAbrir(\'' + escA(k) + '\')">Cerrar detalle <i class="fas fa-chevron-up"></i></button>' : '') +
+      (e !== 'pendiente' && _revAbiertas[k] ? '<button type="button" class="rv-ver arriba" onclick="revAbrir(\'' + escJ(k) + '\')">Cerrar detalle <i class="fas fa-chevron-up"></i></button>' : '') +
       '</article>';
   }
 
@@ -2194,9 +2207,9 @@
         ? '<span class="chip ok">Publicado</span>'
         : '<span class="chip warn">Pendiente</span>';
       var acciones = (t.approved
-        ? '<button class="bd-btn" onclick="stDespublicar(\''+escA(t.id)+'\')">Despublicar</button>'
-        : '<button class="bd-btn pri" onclick="stAprobar(\''+escA(t.id)+'\')">Aprobar</button>')+
-        '<button class="bd-btn" onclick="stBorrar(\''+escA(t.id)+'\')"><i class="fas fa-trash"></i></button>';
+        ? '<button class="bd-btn" onclick="stDespublicar(\''+escJ(t.id)+'\')">Despublicar</button>'
+        : '<button class="bd-btn pri" onclick="stAprobar(\''+escJ(t.id)+'\')">Aprobar</button>')+
+        '<button class="bd-btn" onclick="stBorrar(\''+escJ(t.id)+'\')"><i class="fas fa-trash"></i></button>';
       return '<div class="st-card">'+
         '<div class="st-h"><b>'+esc(t.name||'Anónimo')+'</b>'+
           (t.role?'<span class="st-rol">'+esc(t.role)+'</span>':'')+
@@ -2263,10 +2276,10 @@
       /* El CV se descarga con un clic: se guardó la RUTA, no la URL, porque
          pedir la URL desde la web pública es una lectura que solo el admin
          puede hacer. Acá sí tenemos permiso, así que se resuelve al vuelo. */
-      if(x.cvRuta) f+='<button class="bd-btn pri" onclick="stVerCv(\''+escA(x.cvRuta)+'\',this)"><i class="fas fa-file-arrow-down"></i> Ver CV</button>';
-      if(nueva) f+='<button class="bd-btn" onclick="stPostEstado(\''+escA(x.id)+'\',\'vista\')">Marcar vista</button>';
-      else f+='<button class="bd-btn" onclick="stPostEstado(\''+escA(x.id)+'\',\'nueva\')">Marcar sin ver</button>';
-      f+='<button class="bd-btn" onclick="stPostBorrar(\''+escA(x.id)+'\')"><i class="fas fa-trash"></i></button>';
+      if(x.cvRuta) f+='<button class="bd-btn pri" onclick="stVerCv(\''+escJ(x.cvRuta)+'\',this)"><i class="fas fa-file-arrow-down"></i> Ver CV</button>';
+      if(nueva) f+='<button class="bd-btn" onclick="stPostEstado(\''+escJ(x.id)+'\',\'vista\')">Marcar vista</button>';
+      else f+='<button class="bd-btn" onclick="stPostEstado(\''+escJ(x.id)+'\',\'nueva\')">Marcar sin ver</button>';
+      f+='<button class="bd-btn" onclick="stPostBorrar(\''+escJ(x.id)+'\')"><i class="fas fa-trash"></i></button>';
       return '<div class="st-card"><div class="st-h"><b>'+esc(x.nombre||'(sin nombre)')+'</b>'+
         (nueva?'<span class="chip warn">Nueva</span>':'<span class="chip">Vista</span>')+
         (x.cvNombre?'<span class="chip" title="'+escA(x.cvNombre)+'"><i class="fas fa-paperclip"></i> CV</span>':'')+
@@ -2337,9 +2350,9 @@
     if(l.mensaje) r += '<div class="st-row"><span class="lbl">Mensaje</span><span>'+esc(l.mensaje)+'</span></div>';
     var f='';
     if(wa) f += '<a class="bd-btn" href="https://wa.me/'+wa+'" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> WhatsApp</a>';
-    if(est!=='contactado') f += '<button class="bd-btn pri" onclick="stSolMarcar(\''+escA(l.id)+'\',\'contactado\')">Marcar contactada</button>';
-    if(est!=='archivado') f += '<button class="bd-btn" onclick="stSolMarcar(\''+escA(l.id)+'\',\'archivado\')">Archivar</button>';
-    else f += '<button class="bd-btn" onclick="stSolMarcar(\''+escA(l.id)+'\',\'nuevo\')">Reabrir</button>';
+    if(est!=='contactado') f += '<button class="bd-btn pri" onclick="stSolMarcar(\''+escJ(l.id)+'\',\'contactado\')">Marcar contactada</button>';
+    if(est!=='archivado') f += '<button class="bd-btn" onclick="stSolMarcar(\''+escJ(l.id)+'\',\'archivado\')">Archivar</button>';
+    else f += '<button class="bd-btn" onclick="stSolMarcar(\''+escJ(l.id)+'\',\'nuevo\')">Reabrir</button>';
     var badge={nuevo:'warn',contactado:'ok',archivado:''}[est]||'';
     var lblE={nuevo:'Nueva',contactado:'Contactada',archivado:'Archivada'}[est]||esc(est);
     return '<div class="st-card"><div class="st-h"><b>'+esc(l.nombre||'(sin nombre)')+'</b>'+
@@ -3020,7 +3033,7 @@
         met('Cierres', v.cierres[0], v.cierres[1]) +
       '</div>' +
       '<div class="dz-reu">' + reu + '</div>' +
-      '<button class="bd-btn pri dz-btn" onclick="abrirFicha(\'' + escA(u.id) + '\')"><i class="fas fa-clipboard-list"></i> Ficha</button>' +
+      '<button class="bd-btn pri dz-btn" onclick="abrirFicha(\'' + escJ(u.id) + '\')"><i class="fas fa-clipboard-list"></i> Ficha</button>' +
     '</div>';
   }
 
@@ -4178,7 +4191,7 @@
         return '<div class="bo-ped"><i class="fas '+x.i+' bo-ic bo-'+esc(p.tipo)+'"></i><div class="bo-ped-tx"><b>'+esc(x.t)+'</b>' +
           '<span><a href="propiedad.html?id='+encodeURIComponent(p.propertyId)+'" target="_blank">'+esc(p.propertyTitle || 'Ver propiedad')+'</a></span>' +
           '<span>'+esc(p.agenteNombre || 'Agente')+(p.resueltoAt ? ' · aprobado '+hace(p.resueltoAt) : '')+'</span></div>' +
-          '<button class="bd-btn bo-abrir" onclick="abrirAvisoIC(\''+escA(p.propertyId)+'\')"><i class="fas fa-up-right-from-square"></i> InfoCasas</button></div>';
+          '<button class="bd-btn bo-abrir" onclick="abrirAvisoIC(\''+escJ(p.propertyId)+'\')"><i class="fas fa-up-right-from-square"></i> InfoCasas</button></div>';
       }).join('') + '</div>';
     var comprobar = '<div class="bo-sub">Destacados en InfoCasas</div>' +
       '<button class="bd-btn" id="boComprobar" style="width:100%;justify-content:center" onclick="comprobarDestacadosIC()"><i class="fas fa-rotate"></i> Comprobar en InfoCasas</button>' +

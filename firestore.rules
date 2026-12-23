@@ -16,6 +16,25 @@ service cloud.firestore {
               get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved');
     }
 
+    // Los id los elige quien crea el documento, no el servidor. Las pantallas los
+    // usan para armar botones, así que solo se aceptan letras, números, guion y
+    // guion bajo (los automáticos de Firestore son letras y números).
+    function idSeguro(id) {
+      return id.matches('^[A-Za-z0-9_-]{1,64}$');
+    }
+
+    // Lo que un agente NO puede traer puesto al crear una propiedad: el cierre
+    // confirmado, el historial, el destacado y los datos de los portales los
+    // escriben la Dirección o el servidor. Es la misma idea que la lista de "update".
+    function camposSoloDelServidor() {
+      return ['cierre', 'cierreConfirmado', 'cierresAnteriores', 'tieneCierresAnteriores',
+              'reservasCaidas', 'reservadaPorGestion',
+              'featured', 'featuredHasta', 'featuredDesde', 'featuredPor',
+              'featuredEntitlementId', 'extraPago',
+              'mlItemId', 'mlStatus', 'mlPermalink', 'mlPublishing', 'mlPublishingAt',
+              'icListingId', 'cymId'];
+    }
+
     function perfil() {
       return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
     }
@@ -162,9 +181,11 @@ service cloud.firestore {
       allow create: if request.auth != null && request.auth.uid == userId
                     && (isAdmin() ||
                         (request.resource.data.status == 'pending'
+                         // El correo del perfil es el de la cuenta con la que entró.
+                         && request.resource.data.get('email', '').lower() == request.auth.token.email.lower()
                          && request.resource.data.get('rank', '') in ['', 'asesor_junior']
                          && request.resource.data.get('role', '') == ''
-                         && !request.resource.data.keys().hasAny(['asociadoHasta'])))
+                         && !request.resource.data.keys().hasAny(['asociadoHasta', 'commissionSale', 'commissionRent', 'commissionPct'])))
                     && !request.resource.data.keys().hasAny(camposBancarios());
 
       // Tres capas:
@@ -173,7 +194,8 @@ service cloud.firestore {
       //     no toca el documento del CEO, no se cambia el rango a sí mismo, y no
       //     puede fabricar otro CEO. Sin esto, "COO = admin" significa que el COO
       //     puede ascenderse y degradarte, que es justo lo que no queremos.
-      //  3. El propio usuario edita su perfil pero NO su estado, correo, cargo ni rango.
+      //  3. El propio usuario edita su perfil pero NO su estado, correo, cargo, rango
+      //     ni su % de comisión (con ese % se calcula lo que cobra).
       // Además, nadie (tampoco el CEO) agrega o cambia datos bancarios en el perfil.
       allow update: if sinDatosBancariosNuevos() && (isAdmin()
                     || (esDireccion()
@@ -186,6 +208,9 @@ service cloud.firestore {
                         && request.resource.data.email == resource.data.email
                         && request.resource.data.get('role', '') == resource.data.get('role', '')
                         && request.resource.data.get('rank', '') == resource.data.get('rank', '')
+                        && request.resource.data.get('commissionSale', null) == resource.data.get('commissionSale', null)
+                        && request.resource.data.get('commissionRent', null) == resource.data.get('commissionRent', null)
+                        && request.resource.data.get('commissionPct', null) == resource.data.get('commissionPct', null)
                         && request.resource.data.get('asociadoHasta', null) == resource.data.get('asociadoHasta', null)));
 
       // Nadie se borra a sí mismo, y al CEO no lo borra nadie.
@@ -302,6 +327,8 @@ service cloud.firestore {
       // dueño): clientId tiene que ser de un cliente que cargó él.
       allow create: if esDireccion()
                     || (isApproved()
+                        && idSeguro(propertyId)
+                        && !request.resource.data.keys().hasAny(camposSoloDelServidor())
                         && request.resource.data.ownerId == request.auth.uid
                         && estadoEnJuego(request.resource.data.get('status', 'available'))
                         && (esAsociado()
@@ -440,11 +467,11 @@ service cloud.firestore {
     }
     match /clients/{clientId} {
       allow read: if isInterno() || esClienteDelAsociado(resource.data);
-      allow create: if isInterno()
+      allow create: if idSeguro(clientId) && (isInterno()
                     || (esAsociado() && isApproved()
                         && request.resource.data.get('createdBy', '') == request.auth.uid
                         && request.resource.data.get('agentId', request.auth.uid) == request.auth.uid
-                        && request.resource.data.get('ownerId', request.auth.uid) == request.auth.uid);
+                        && request.resource.data.get('ownerId', request.auth.uid) == request.auth.uid));
       allow update: if esDireccion()
                     || (isInterno() && enListaSoloLaMia())
                     || (esClienteDelAsociado(resource.data)
@@ -496,7 +523,7 @@ service cloud.firestore {
       // servidor reservaba la propiedad), cambiarle el avance o el rol, o
       // "sincronizarla". El traspaso a otro agente (agentId, createdBy, ownerId)
       // es solo de la Dirección. Y nadie crea gestiones a nombre de otro.
-      allow create: if isApproved()
+      allow create: if isApproved() && idSeguro(gestionId)
                     && (esDireccion()
                         || (request.resource.data.get('estadoGestion', '') != 'cerrado'
                             && request.resource.data.get('agentId', '') == request.auth.uid
@@ -581,7 +608,7 @@ service cloud.firestore {
     match /visits/{visitId} {
       allow read: if (request.auth != null && resource.data.userId == request.auth.uid && isApproved())
                   || rangoVeTodo();
-      allow create: if isApproved();
+      allow create: if isApproved() && idSeguro(visitId);
       allow update, delete: if (request.auth != null && request.auth.uid == resource.data.userId && isApproved())
                             || esDireccion();
     }
@@ -591,7 +618,7 @@ service cloud.firestore {
     // Antes era 'if true': se podía guardar cualquier campo, y un 'estado'
     // inventado se pintaba sin escapar en el panel de la Dirección (XSS).
     match /leadsVenta/{leadId} {
-      allow create: if request.resource.data.keys().hasOnly(
+      allow create: if idSeguro(leadId) && request.resource.data.keys().hasOnly(
              ['nombre','telefono','email','tipo','zona','mensaje','origen','estado','createdAt'])
         && request.resource.data.keys().hasAll(['nombre','telefono','estado'])
         && request.resource.data.estado == 'nuevo'
@@ -621,7 +648,7 @@ service cloud.firestore {
       // CREACIÓN: la deja abierta al público a propósito (el formulario del sitio
       // no pide login), pero acotada. Antes solo se exigía approved == false, así
       // que se podía insertar un texto de un megabyte o campos arbitrarios.
-      allow create: if request.resource.data.approved == false
+      allow create: if idSeguro(testiId) && request.resource.data.approved == false
         && request.resource.data.keys().hasOnly(
              ['name','role','text','target','approved','createdAt','agentId','agentName'])
         && request.resource.data.keys().hasAll(['name','text','target','approved'])
@@ -678,7 +705,7 @@ service cloud.firestore {
     // cosa y de cualquier tamaño.
     match /postulaciones/{postId} {
       allow read: if esCEO();
-      allow create: if request.resource.data.keys().hasOnly(
+      allow create: if idSeguro(postId) && request.resource.data.keys().hasOnly(
              ['nombre','email','telefono','experiencia','mensaje','cvRuta','cvNombre',
               'createdAt','estado'])
         && request.resource.data.keys().hasAll(['nombre','telefono','estado'])
@@ -699,7 +726,8 @@ service cloud.firestore {
            una lectura y la regla de Storage solo deja leer al admin. El panel la
            resuelve cuando hace falta. */
         && (!('cvRuta' in request.resource.data.keys())
-            || (request.resource.data.cvRuta is string && request.resource.data.cvRuta.size() <= 300));
+            || (request.resource.data.cvRuta is string
+                && request.resource.data.cvRuta.matches('^postulaciones/[A-Za-z0-9_.-]{1,200}$')));
       allow update, delete: if esCEO();
     }
 
@@ -729,7 +757,7 @@ service cloud.firestore {
     match /canjes/{id} {
       allow read: if isInterno()
                   && (resource.data.agenteUid == request.auth.uid || esDireccion());
-      allow create: if isInterno()
+      allow create: if isInterno() && idSeguro(id)
                     && request.resource.data.agenteUid == request.auth.uid
                     && request.resource.data.status == 'pendiente'
                     && request.resource.data.recompensaId is string
@@ -750,7 +778,7 @@ service cloud.firestore {
     match /retiros/{id} {
       allow read: if isApproved()
                   && (resource.data.agenteUid == request.auth.uid || esCEO());
-      allow create: if isInterno()
+      allow create: if isInterno() && idSeguro(id)
                     && request.resource.data.agenteUid == request.auth.uid
                     && request.resource.data.status == 'pendiente'
                     && request.resource.data.monto is number
@@ -874,7 +902,7 @@ service cloud.firestore {
     match /pedidosBoostIC/{id} {
       allow read: if esDireccion()
                   || (request.auth != null && resource.data.agenteUid == request.auth.uid);
-      allow create: if isApproved()
+      allow create: if isApproved() && idSeguro(id)
                     && request.resource.data.keys().hasOnly(['agenteUid', 'agenteNombre', 'propertyId', 'propertyTitle', 'tipo', 'nota', 'estado', 'creadoAt'])
                     && request.resource.data.agenteUid == request.auth.uid
                     && request.resource.data.estado == 'pendiente'

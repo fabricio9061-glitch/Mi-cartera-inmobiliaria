@@ -211,6 +211,10 @@
       ['tpLoading', 'tpAuth', 'tpContent'].forEach(id => document.getElementById(id).style.display = 'none');
       document.getElementById(which).style.display = which === 'tpContent' ? 'block' : 'flex';
     }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     const escA = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/"/g, '&quot;');
     const escH = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -252,10 +256,10 @@
         <div class="pa-top"><div class="pa-ic" style="background:${colorDe(a.name)}">${escH(inicialesDe(a.name))}</div>
           <div class="pa-name"><strong>${escH(a.name) || 'Cuenta'}</strong><span>${escH(a.subtitle || cat.sub)}</span></div>
           ${a.url ? `<a href="${escA(a.url)}" target="_blank" rel="noopener" class="pa-open"><i class="fas fa-arrow-up-right-from-square"></i> Abrir</a>` : ''}
-          ${esAdmin ? `<button type="button" class="pa-more" onclick="abrirPop(event,'${a.id}')" aria-label="Más opciones"><i class="fas fa-ellipsis-vertical"></i></button>
-          <div class="pa-pop" id="pop-${a.id}"><button type="button" onclick="openEditPortal('${a.id}')"><i class="fas fa-pen"></i> Editar</button><button type="button" class="de" onclick="deletePortalAccount('${a.id}')"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}</div>
+          ${esAdmin ? `<button type="button" class="pa-more" onclick="abrirPop(event,'${escJ(a.id)}')" aria-label="Más opciones"><i class="fas fa-ellipsis-vertical"></i></button>
+          <div class="pa-pop" id="pop-${a.id}"><button type="button" onclick="openEditPortal('${escJ(a.id)}')"><i class="fas fa-pen"></i> Editar</button><button type="button" class="de" onclick="deletePortalAccount('${escJ(a.id)}')"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}</div>
         <div class="pa-fld"><span class="lb">Usuario</span><code id="user-${a.id}" data-val="${escA(a.user)}">${escH(a.user) || '—'}</code>${a.user ? `<button class="pa-mini cp" onclick="copyText(document.getElementById('user-${a.id}').dataset.val,event)" title="Copiar usuario"><i class="fas fa-copy"></i></button>` : ''}</div>
-        <div class="pa-fld"><span class="lb">Clave</span><code id="pass-${a.id}" data-val="${escA(a.password)}">${a.password ? '•'.repeat(10) : '—'}</code>${a.password ? `<button class="pa-mini" onclick="togglePass('${a.id}',this)" title="Mostrar u ocultar"><i class="fas fa-eye"></i></button><button class="pa-mini cp" onclick="copyText(document.getElementById('pass-${a.id}').dataset.val,event)" title="Copiar clave"><i class="fas fa-copy"></i></button>` : ''}</div>
+        <div class="pa-fld"><span class="lb">Clave</span><code id="pass-${a.id}" data-val="${escA(a.password)}">${a.password ? '•'.repeat(10) : '—'}</code>${a.password ? `<button class="pa-mini" onclick="togglePass('${escJ(a.id)}',this)" title="Mostrar u ocultar"><i class="fas fa-eye"></i></button><button class="pa-mini cp" onclick="copyText(document.getElementById('pass-${a.id}').dataset.val,event)" title="Copiar clave"><i class="fas fa-copy"></i></button>` : ''}</div>
         ${a.notes ? `<div class="pa-nota"><i class="fas fa-circle-info"></i><span>${escH(a.notes)}</span></div>` : ''}
       </div>`;
       };

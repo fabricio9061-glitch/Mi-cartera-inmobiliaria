@@ -41,7 +41,7 @@
 
   // Lee lo que hace falta además de propiedades y usuarios (que el panel ya
   // tiene). Retiros y ajustes solo los puede leer el CEO: por eso este cálculo
-  // se usa únicamente cuando mira el CEO. Si una lectura falla, devuelve error
+  // se usa únicamente cuando mira el CEO (admin.html y retiros-admin.html). Si una lectura falla, devuelve error
   // en vez de mostrar un saldo incompleto como si fuera el real.
   async function cargar(db) {
     var lista = function (q) { return q.get().then(function (s) { return s.docs.map(function (d) { return Object.assign({ id: d.id }, d.data()); }); }); };
@@ -58,7 +58,7 @@
   }
 
   // props: array de propiedades ({...data}); perfiles: { uid: perfil }.
-  // Devuelve { uid: { usd, uyu, pts, ganadoUSD, ganadoUYU, ganadoPts, ajUSD, ajUYU,
+  // Devuelve { uid: { usd, uyu, pts, usdReal, uyuReal, ptsReal, ganadoUSD, ganadoUYU, ganadoPts, ajUSD, ajUYU,
   // ajPts, canjPts, retUSD, retUYU, ajustes: [...] } } para cada uid de perfiles.
   function calcular(props, perfiles, datos) {
     var cfg = datos.cfg;
@@ -127,9 +127,14 @@
 
     Object.keys(out).forEach(function (uid) {
       var f = out[uid];
-      f.usd = Math.max(0, f.ganadoUSD + f.ajUSD - f.retUSD);
-      f.uyu = Math.max(0, f.ganadoUYU + f.ajUYU - f.retUYU);
-      f.pts = Math.max(0, f.ganadoPts + f.ajPts - f.canjPts);
+      // Los "Real" pueden dar negativo (pidió o cobró más de lo que ganó). El agente
+      // ve 0, igual que en app.js, pero la Dirección tiene que ver la diferencia.
+      f.usdReal = f.ganadoUSD + f.ajUSD - f.retUSD;
+      f.uyuReal = f.ganadoUYU + f.ajUYU - f.retUYU;
+      f.ptsReal = f.ganadoPts + f.ajPts - f.canjPts;
+      f.usd = Math.max(0, f.usdReal);
+      f.uyu = Math.max(0, f.uyuReal);
+      f.pts = Math.max(0, f.ptsReal);
       f.ajustes.sort(function (a, b) { return String(b.fecha || '').localeCompare(String(a.fecha || '')); });
     });
     return out;

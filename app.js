@@ -2,6 +2,10 @@
   // carga ANTES que este archivo. Si ves "firebaseConfig is not defined",
   // falta ese <script> o quedo despues de app.js.
   firebase.initializeApp(firebaseConfig);
+  // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+  // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+  // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+  function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
   function mvEsc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
   // Devuelve la URL solo si es http(s) y NO trae caracteres que permitan romper
   // un atributo o una cadena JS (comillas, < > \ o espacios). Si no, '' .
@@ -906,7 +910,7 @@
       const evLabel = eventTypeLabels[evType] || 'Evento';
       const title = v.title || (p ? p.title : 'Evento');
       const reminderInfo = v.reminder24h || v.reminder2h ? `<p style="font-size:11px;color:var(--gold);margin-top:4px"><i class="fas fa-bell"></i> Recordatorio${v.reminded24h?' · 24h ✓':''}${v.reminded2h?' · 2h ✓':''}</p>` : '';
-      return `<div class="visit-item ${iu?'upcoming':''} event-type-${evType}"><span class="event-type-badge ${evType}">${evLabel}</span><h4>${mvEsc(title)}</h4>${p?`<p><i class="fas fa-home"></i> ${mvEsc(p.title)}</p>`:''}${v.clientName?`<p><i class="fas fa-user"></i> ${mvEsc(v.clientName)}</p>`:''}${v.clientPhone?`<p><i class="fas fa-phone"></i> ${mvEsc(v.clientPhone)}</p>`:''}<div class="visit-time"><i class="fas fa-clock"></i> ${mvEsc(v.time)}</div>${reminderInfo}${v.notes?`<p style="font-style:italic;margin-top:8px">"${mvEsc(v.notes)}"</p>`:''}<div class="visit-actions"><button class="btn-edit" onclick="editVisit('${v.id}')"><i class="fas fa-edit"></i></button><button class="btn-reject" onclick="deleteVisit('${v.id}')"><i class="fas fa-trash"></i></button>${v.clientPhone?`<button class="btn-approve" onclick="window.open('https://wa.me/${v.clientPhone.replace(/\\D/g,'')}','_blank')"><i class="fab fa-whatsapp"></i></button>`:''}</div></div>`
+      return `<div class="visit-item ${iu?'upcoming':''} event-type-${evType}"><span class="event-type-badge ${evType}">${evLabel}</span><h4>${mvEsc(title)}</h4>${p?`<p><i class="fas fa-home"></i> ${mvEsc(p.title)}</p>`:''}${v.clientName?`<p><i class="fas fa-user"></i> ${mvEsc(v.clientName)}</p>`:''}${v.clientPhone?`<p><i class="fas fa-phone"></i> ${mvEsc(v.clientPhone)}</p>`:''}<div class="visit-time"><i class="fas fa-clock"></i> ${mvEsc(v.time)}</div>${reminderInfo}${v.notes?`<p style="font-style:italic;margin-top:8px">"${mvEsc(v.notes)}"</p>`:''}<div class="visit-actions"><button class="btn-edit" onclick="editVisit('${escJ(v.id)}')"><i class="fas fa-edit"></i></button><button class="btn-reject" onclick="deleteVisit('${escJ(v.id)}')"><i class="fas fa-trash"></i></button>${v.clientPhone?`<button class="btn-approve" onclick="window.open('https://wa.me/${v.clientPhone.replace(/\\D/g,'')}','_blank')"><i class="fab fa-whatsapp"></i></button>`:''}</div></div>`
     }).join('')
   }
 
@@ -3094,7 +3098,7 @@
     if (!body) return;
     const q = _normTxt((document.getElementById('agentSearchInput')?.value || '').trim());
     const users = Object.entries(allUsers).map(([uid, u]) => ({ uid, ...u })).filter(u => u.name);
-    const fila = u => `<div class="as-row" onclick="elegirAgenteBusqueda('${u.uid}')">${u.profilePhoto ? `<img class="as-av" src="${safeUrl(u.profilePhoto)}" alt="">` : `<div class="as-av as-ini">${mvEsc((u.name || '?').charAt(0).toUpperCase())}</div>`}<div class="as-info"><b>${mvEsc(u.name)}</b><small>${mvEsc(etiquetaRango(u))}</small></div><i class="fas fa-chevron-right as-go"></i></div>`;
+    const fila = u => `<div class="as-row" onclick="elegirAgenteBusqueda('${escJ(u.uid)}')">${u.profilePhoto ? `<img class="as-av" src="${safeUrl(u.profilePhoto)}" alt="">` : `<div class="as-av as-ini">${mvEsc((u.name || '?').charAt(0).toUpperCase())}</div>`}<div class="as-info"><b>${mvEsc(u.name)}</b><small>${mvEsc(etiquetaRango(u))}</small></div><i class="fas fa-chevron-right as-go"></i></div>`;
     if (!q) {
       const recs = _agentesRecientes.map(uid => users.find(u => u.uid === uid)).filter(Boolean);
       body.innerHTML = recs.length
@@ -5138,7 +5142,7 @@
       openMLModal(id)
     } catch (e) {
       console.error('pedirBajaPropiedad:', e);
-      body.innerHTML = `<div class="ml-ui"><div class="ml-err">No pudimos enviar el pedido de baja. Podés volver a intentarlo.${detalleAdmin(e && e.message)}</div><div class="ml-btns"><button class="ml-btn ml-btn-ghost" onclick="openMLModal('${id}')"><i class="fas fa-arrow-left"></i> Volver</button></div></div>`
+      body.innerHTML = `<div class="ml-ui"><div class="ml-err">No pudimos enviar el pedido de baja. Podés volver a intentarlo.${detalleAdmin(e && e.message)}</div><div class="ml-btns"><button class="ml-btn ml-btn-ghost" onclick="openMLModal('${escJ(id)}')"><i class="fas fa-arrow-left"></i> Volver</button></div></div>`
     }
   }
   /* La baja de cada portal, en un solo lugar: la usan el botón "Dar de baja" de
@@ -5255,9 +5259,9 @@
         <div class="mv-pa-name"><strong>${escH(a.name) || 'Cuenta'}</strong><span>${escH(a.subtitle || (a.category === 'herramienta' ? 'Herramienta' : a.category === 'otro' ? 'Cuenta' : 'Portal inmobiliario'))}</span></div>
         ${a.url ? `<a href="${escA(a.url)}" target="_blank" rel="noopener" class="mv-pa-open"><i class="fas fa-external-link-alt"></i> Abrir</a>` : ''}</div>
       <div class="mv-pa-row"><label>Usuario</label><code id="user-${a.id}" data-val="${escA(a.user)}">${escH(a.user) || '—'}</code><button class="mv-pa-mini" onclick="copyText(document.getElementById('user-${a.id}').dataset.val,event)" title="Copiar"><i class="fas fa-copy"></i></button></div>
-      <div class="mv-pa-row"><label>Contraseña</label><code id="pass-${a.id}" data-val="${escA(a.password)}">••••••••••</code><button class="mv-pa-mini" onclick="togglePortalPass('${a.id}')" title="Mostrar/ocultar"><i class="fas fa-eye"></i></button><button class="mv-pa-mini" onclick="copyText(document.getElementById('pass-${a.id}').dataset.val,event)" title="Copiar"><i class="fas fa-copy"></i></button></div>
+      <div class="mv-pa-row"><label>Contraseña</label><code id="pass-${a.id}" data-val="${escA(a.password)}">••••••••••</code><button class="mv-pa-mini" onclick="togglePortalPass('${escJ(a.id)}')" title="Mostrar/ocultar"><i class="fas fa-eye"></i></button><button class="mv-pa-mini" onclick="copyText(document.getElementById('pass-${a.id}').dataset.val,event)" title="Copiar"><i class="fas fa-copy"></i></button></div>
       ${a.notes ? `<p style="font-size:.82rem;color:var(--gray-600,#666);margin-top:8px">${escH(a.notes)}</p>` : ''}
-      ${admin ? `<div class="mv-pa-actions"><button class="ed" onclick="openEditPortal('${a.id}')"><i class="fas fa-edit"></i> Editar</button><button class="de" onclick="deletePortalAccount('${a.id}')"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}
+      ${admin ? `<div class="mv-pa-actions"><button class="ed" onclick="openEditPortal('${escJ(a.id)}')"><i class="fas fa-edit"></i> Editar</button><button class="de" onclick="deletePortalAccount('${escJ(a.id)}')"><i class="fas fa-trash"></i> Eliminar</button></div>` : ''}
     </div>`;
     let html = '';
     CATS.forEach(cat => {
@@ -5438,7 +5442,7 @@
     // caminos de cierre (perfil, mapa de cierres, cierre de gestión): la fuente de
     // verdad es el estado de la propiedad, no un flag que solo pone un camino.
     if (!cv && (p.status === 'rented' || p.contratoPendiente)){
-      box.innerHTML = `<div class="ctr-panel ctr-pending"><div class="ctr-head"><i class="fas fa-file-signature"></i> Falta cargar el contrato</div><p class="ctr-p">Esta propiedad está marcada como alquilada. Cargá la fecha de fin del contrato y el inquilino para activar los avisos de vencimiento a 90, 60 y 30 días.</p><button class="ctr-btn primary" onclick="abrirModalContrato('${p.id}',false)"><i class="fas fa-plus"></i> Cargar contrato</button></div>`;
+      box.innerHTML = `<div class="ctr-panel ctr-pending"><div class="ctr-head"><i class="fas fa-file-signature"></i> Falta cargar el contrato</div><p class="ctr-p">Esta propiedad está marcada como alquilada. Cargá la fecha de fin del contrato y el inquilino para activar los avisos de vencimiento a 90, 60 y 30 días.</p><button class="ctr-btn primary" onclick="abrirModalContrato('${escJ(p.id)}',false)"><i class="fas fa-plus"></i> Cargar contrato</button></div>`;
       return;
     }
 
@@ -5454,14 +5458,14 @@
       }
       const inq = cv.inquilinoNombre ? `<div class="ctr-row"><i class="fas fa-user"></i> Inquilino: <b>${mvEsc(cv.inquilinoNombre)}</b>${cv.inquilinoClientId?` <a href="clientes.html" class="ctr-link">ver ficha</a>`:''}</div>` : '';
       const nRenov = (p.contratos||[]).length;
-      const histBtn = nRenov > 1 ? `<button class="ctr-btn ghost" onclick="verHistorialContratos('${p.id}')"><i class="fas fa-clock-rotate-left"></i> Historial (${nRenov})</button>` : '';
+      const histBtn = nRenov > 1 ? `<button class="ctr-btn ghost" onclick="verHistorialContratos('${escJ(p.id)}')"><i class="fas fa-clock-rotate-left"></i> Historial (${nRenov})</button>` : '';
       box.innerHTML = `<div class="ctr-panel"><div class="ctr-head"><i class="fas fa-key"></i> Contrato de alquiler ${alerta}</div>
         <div class="ctr-row"><i class="fas fa-calendar"></i> Del <b>${fmtFecha(cv.fechaInicio)}</b> al <b>${fmtFecha(cv.fechaFin)}</b></div>
         ${inq}
         <div class="ctr-actions">
-          <button class="ctr-btn" onclick="abrirModalContrato('${p.id}',true)"><i class="fas fa-pen"></i> Editar</button>
-          <button class="ctr-btn primary" onclick="abrirModalRenovar('${p.id}')"><i class="fas fa-rotate"></i> Renovar</button>
-          <button class="ctr-btn ghost" onclick="finalizarContrato('${p.id}')"><i class="fas fa-flag-checkered"></i> Terminó / volver al mercado</button>
+          <button class="ctr-btn" onclick="abrirModalContrato('${escJ(p.id)}',true)"><i class="fas fa-pen"></i> Editar</button>
+          <button class="ctr-btn primary" onclick="abrirModalRenovar('${escJ(p.id)}')"><i class="fas fa-rotate"></i> Renovar</button>
+          <button class="ctr-btn ghost" onclick="finalizarContrato('${escJ(p.id)}')"><i class="fas fa-flag-checkered"></i> Terminó / volver al mercado</button>
           ${histBtn}
         </div></div>`;
       return;
@@ -5472,7 +5476,7 @@
     // (todavía no se alquiló): el panel aparecerá recién al marcarla alquilada.
     if ((p.contratos||[]).length){
       const n = p.contratos.length;
-      box.innerHTML = `<div class="ctr-panel"><div class="ctr-head"><i class="fas fa-key"></i> Alquiler · disponible</div><p class="ctr-p">No hay un contrato vigente. Esta propiedad tuvo ${n} contrato${n===1?'':'s'} antes.</p><button class="ctr-btn ghost" onclick="verHistorialContratos('${p.id}')"><i class="fas fa-clock-rotate-left"></i> Ver historial (${n})</button></div>`;
+      box.innerHTML = `<div class="ctr-panel"><div class="ctr-head"><i class="fas fa-key"></i> Alquiler · disponible</div><p class="ctr-p">No hay un contrato vigente. Esta propiedad tuvo ${n} contrato${n===1?'':'s'} antes.</p><button class="ctr-btn ghost" onclick="verHistorialContratos('${escJ(p.id)}')"><i class="fas fa-clock-rotate-left"></i> Ver historial (${n})</button></div>`;
       return;
     }
     box.innerHTML = '';
@@ -5502,7 +5506,7 @@
       <label style="${lblCss} display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="ctrGuardarCliente" ${cv&&cv.inquilinoClientId?'':'checked'} style="width:auto;margin:0"> Guardarlo como contacto en el CRM</label>
       <div class="ctr-modal-actions">
         <button class="ctr-btn" onclick="document.getElementById('ctrOverlay').remove()">Cancelar</button>
-        <button class="ctr-btn primary" onclick="guardarContrato('${pid}',${!!editando})">Guardar</button>
+        <button class="ctr-btn primary" onclick="guardarContrato('${escJ(pid)}',${!!editando})">Guardar</button>
       </div></div>`;
     document.body.appendChild(ov);
   }
@@ -5575,7 +5579,7 @@
       <input type="text" id="ctrInquilino" value="${mvEsc((cv&&cv.inquilinoNombre)||'')}" placeholder="Mismo inquilino u otro" style="${inpCss}">
       <div class="ctr-modal-actions">
         <button class="ctr-btn" onclick="document.getElementById('ctrOverlay').remove()">Cancelar</button>
-        <button class="ctr-btn primary" onclick="confirmarRenovacion('${pid}')">Renovar</button>
+        <button class="ctr-btn primary" onclick="confirmarRenovacion('${escJ(pid)}')">Renovar</button>
       </div></div>`;
     document.body.appendChild(ov);
   }
@@ -6166,7 +6170,7 @@
       (st !== 'available' ? `<div class="property-status-overlay ${st}"><div class="status-ribbon ${st}">${stLabel}</div></div>` : '') +
       `<div class="pc-arriba"><span class="pc-pill">${cartel}</span>${ce ? '' : dest}</div>` +
       (ce && dest ? `<div class="pc-arriba-der">${dest}</div>` : '') +
-      (ce ? `<div class="pc-agente" onclick="event.stopPropagation();showProfile('${p.ownerId}')">${avatar('pc-av')}<span>${mvEsc(o.name || 'Usuario')}</span></div>` : '') +
+      (ce ? `<div class="pc-agente" onclick="event.stopPropagation();showProfile('${escJ(p.ownerId)}')">${avatar('pc-av')}<span>${mvEsc(o.name || 'Usuario')}</span></div>` : '') +
       (fotos > 1 ? `<div class="pc-nfotos"><i class="fas fa-camera" aria-hidden="true"></i>${fotos}</div>` : '') +
       `</div>`;
     const precio = `<div class="pc-precio"><span class="pc-v">${formatPrice(p.price, c)}</span>${p.type === 'rent' ? '<span class="pc-mes">/mes</span>' : ''}` +
@@ -6193,11 +6197,11 @@
       `<div class="pc-ubic"><i class="fas fa-location-dot" aria-hidden="true"></i>${mvEsc(l)}</div>` +
       (datos ? `<div class="pc-datos">${datos}</div>` : '') + gest + `</div>`;
     const pie = ce ? barraGestion(p) :
-      `<div class="pc-pie"><div class="pc-quien" onclick="event.stopPropagation();showProfile('${p.ownerId}')">${avatar('pc-av2')}<div><b>${mvEsc(o.name || 'Usuario')}</b><small>Agente Malavé</small></div></div>` +
-      `<button class="pc-ib" onclick="event.stopPropagation();openShareModal('${id}')" title="Compartir" aria-label="Compartir"><i class="fas fa-share-nodes"></i></button>` +
+      `<div class="pc-pie"><div class="pc-quien" onclick="event.stopPropagation();showProfile('${escJ(p.ownerId)}')">${avatar('pc-av2')}<div><b>${mvEsc(o.name || 'Usuario')}</b><small>Agente Malavé</small></div></div>` +
+      `<button class="pc-ib" onclick="event.stopPropagation();openShareModal('${escJ(id)}')" title="Compartir" aria-label="Compartir"><i class="fas fa-share-nodes"></i></button>` +
       (hi ? `<button class="pc-ib" onclick="event.stopPropagation();window.open('${safeUrl(o.instagram)}','_blank')" title="Instagram" aria-label="Instagram"><i class="fab fa-instagram"></i></button>` : '') +
-      `<button class="pc-wa" onclick="event.stopPropagation();contactWhatsapp('${id}')"><i class="fab fa-whatsapp"></i>Consultar</button></div>`;
-    return `<div class="property-card pc ${st !== 'available' ? `status-${st}` : ''} ${isFeatured ? 'featured' : ''}" onclick="openPropertyTab('${id}')">${foto}${cuerpo}${pie}</div>`;
+      `<button class="pc-wa" onclick="event.stopPropagation();contactWhatsapp('${escJ(id)}')"><i class="fab fa-whatsapp"></i>Consultar</button></div>`;
+    return `<div class="property-card pc ${st !== 'available' ? `status-${st}` : ''} ${isFeatured ? 'featured' : ''}" onclick="openPropertyTab('${escJ(id)}')">${foto}${cuerpo}${pie}</div>`;
   }
 
   // ===== Cliente dueño de la propiedad (solo para el equipo) =====
@@ -6231,8 +6235,8 @@
     if (!p || !p.clientId || !veoPropietarios()) return '';
     const c = clienteDePropiedad(p);
     const nombre = c ? (c.name || 'Sin nombre') : (p._cliente || _clienteRecordado[p.clientId] || '');
-    return `<div class="card-client${nombre?'':' vacio'}" data-cid="${p.clientId}"` +
-      ` onclick="event.stopPropagation();irAlCliente('${p.clientId}')"` +
+    return `<div class="card-client${nombre?'':' vacio'}" data-cid="${mvEsc(p.clientId)}"` +
+      ` onclick="event.stopPropagation();irAlCliente('${escJ(p.clientId)}')"` +
       ` title="Ver la ficha del propietario"><i class="fas fa-user-tie"></i>` +
       `<span>${mvEsc(nombre)}</span></div>`;
   }
@@ -7487,7 +7491,7 @@
       if (a.montoUSD) partes.push((a.montoUSD>0?'+':'')+'US$ '+money(a.montoUSD));
       if (a.montoUYU) partes.push((a.montoUYU>0?'+':'')+'$U '+money(a.montoUYU));
       if (a.puntos) partes.push((a.puntos>0?'+':'')+a.puntos+' pts');
-      return `<div style="padding:9px 0;border-bottom:1px solid var(--gray-100,#f1f5f9);font-size:.82rem"><div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${(a.montoUSD||a.montoUYU||a.puntos)>=0?'#15803d':'#b91c1c'}">${partes.join(' · ')||'—'}</b><button onclick="borrarAjuste('${a.id}','${uid}')" style="border:none;background:transparent;color:var(--gray-400);cursor:pointer" title="Quitar ajuste"><i class="fas fa-times"></i></button></div><div style="color:var(--gray-500);margin-top:2px">${mvEsc(a.motivo||'Sin motivo')} · ${a.fecha?new Date(a.fecha).toLocaleDateString('es-UY'):''}</div></div>`;
+      return `<div style="padding:9px 0;border-bottom:1px solid var(--gray-100,#f1f5f9);font-size:.82rem"><div style="display:flex;justify-content:space-between;gap:8px"><b style="color:${(a.montoUSD||a.montoUYU||a.puntos)>=0?'#15803d':'#b91c1c'}">${partes.join(' · ')||'—'}</b><button onclick="borrarAjuste('${escJ(a.id)}','${escJ(uid)}')" style="border:none;background:transparent;color:var(--gray-400);cursor:pointer" title="Quitar ajuste"><i class="fas fa-times"></i></button></div><div style="color:var(--gray-500);margin-top:2px">${mvEsc(a.motivo||'Sin motivo')} · ${a.fecha?new Date(a.fecha).toLocaleDateString('es-UY'):''}</div></div>`;
     }).join('') : '<p style="font-size:.8rem;color:var(--gray-400);margin:4px 0">Sin ajustes registrados.</p>';
 
     body.innerHTML = `
@@ -7515,7 +7519,7 @@
       <input id="ajPts" type="number" step="1" placeholder="Puntos (±)" style="width:100%;padding:9px 11px;border:1px solid var(--gray-200,#e5e7eb);border-radius:9px;font-family:inherit;font-size:.85rem;margin-top:8px;box-sizing:border-box">
       <input id="ajMotivo" type="text" placeholder="Motivo (obligatorio)" style="width:100%;padding:9px 11px;border:1px solid var(--gray-200,#e5e7eb);border-radius:9px;font-family:inherit;font-size:.85rem;margin-top:8px;box-sizing:border-box">
       <p style="font-size:.72rem;color:var(--gray-400);margin:8px 0 12px">Usá números negativos para descontar. Ej: <b>-200</b> en USD para restar saldo. Los puntos y el dinero se ajustan por separado.</p>
-      <button onclick="guardarAjuste('${uid}')" style="width:100%;border:none;background:var(--primary,#16273f);color:#fff;border-radius:10px;padding:11px;font-family:inherit;font-size:.88rem;font-weight:600;cursor:pointer">Guardar ajuste</button>`;
+      <button onclick="guardarAjuste('${escJ(uid)}')" style="width:100%;border:none;background:var(--primary,#16273f);color:#fff;border-radius:10px;padding:11px;font-family:inherit;font-size:.88rem;font-weight:600;cursor:pointer">Guardar ajuste</button>`;
   }
 
   async function guardarAjuste(uid) {
@@ -7774,7 +7778,7 @@
           ...d.data()
         }));
         document.getElementById('pendingCount').textContent = us.length > 0 ? `(${us.length})` : '';
-        c.innerHTML = us.length === 0 ? `<div class="empty-state"><i class="fas fa-check-circle" style="color:var(--success)"></i><h3>Sin pendientes</h3><p style="color:var(--gray-500);margin-top:8px">No hay usuarios esperando aprobación</p></div>` : us.map(u => `<div class="user-card"><div class="user-card-avatar"><i class="fas fa-user"></i></div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')}</h4><p>${mvEsc(u.email||'')}</p><small>WhatsApp: ${mvEsc(u.whatsapp||'-')}</small><br><small style="color:var(--gray-400)">Registrado: ${u.createdAt?new Date(u.createdAt).toLocaleDateString('es-UY'):'N/A'}</small></div><div class="user-card-actions"><button class="btn-approve" onclick="approveUser('${u.id}')"><i class="fas fa-check"></i> Aprobar</button><button class="btn-reject" onclick="rejectUser('${u.id}')"><i class="fas fa-times"></i> Rechazar</button></div></div>`).join('')
+        c.innerHTML = us.length === 0 ? `<div class="empty-state"><i class="fas fa-check-circle" style="color:var(--success)"></i><h3>Sin pendientes</h3><p style="color:var(--gray-500);margin-top:8px">No hay usuarios esperando aprobación</p></div>` : us.map(u => `<div class="user-card"><div class="user-card-avatar"><i class="fas fa-user"></i></div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')}</h4><p>${mvEsc(u.email||'')}</p><small>WhatsApp: ${mvEsc(u.whatsapp||'-')}</small><br><small style="color:var(--gray-400)">Registrado: ${u.createdAt?new Date(u.createdAt).toLocaleDateString('es-UY'):'N/A'}</small></div><div class="user-card-actions"><button class="btn-approve" onclick="approveUser('${escJ(u.id)}')"><i class="fas fa-check"></i> Aprobar</button><button class="btn-reject" onclick="rejectUser('${escJ(u.id)}')"><i class="fas fa-times"></i> Rechazar</button></div></div>`).join('')
       } else if (tb === 'users') {
         // ===== EQUIPO =====
         // Antes eran tres pestañas leyendo la misma colección: aprobar un agente
@@ -7787,12 +7791,12 @@
           .sort((a,b) => ((a.email||'').toLowerCase()===ADMIN_EMAIL ? -1 : (b.email||'').toLowerCase()===ADMIN_EMAIL ? 1 : (a.name||'').localeCompare(b.name||'', 'es', {sensitivity:'base'})));
         document.getElementById('pendingCount').textContent = pendientes.length ? `(${pendientes.length})` : '';
 
-        const tarjeta = (u) => `<div class="user-card"><div class="user-card-avatar">${u.profilePhoto?`<img src="${safeUrl(u.profilePhoto)}" alt="" loading="lazy">`:'<i class="fas fa-user"></i>'}</div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')} ${(u.email||'').toLowerCase()===ADMIN_EMAIL?'<span class="admin-badge">Admin</span>':''}</h4><p>${mvEsc(u.email||'')}</p><small style="color:var(--gray-500)"><i class="fas fa-id-badge" style="color:var(--accent,#C9A227)"></i> ${mvEsc(u.role||'Asesor Inmobiliario')}</small>${u.commissionSale!=null||u.commissionRent!=null||u.commissionPct!=null?`<br><small style="color:#8a6d12"><i class="fas fa-percent"></i> Venta: ${u.commissionSale!=null?u.commissionSale:(u.commissionPct!=null?u.commissionPct:'—')}% · Alq: ${u.commissionRent!=null?u.commissionRent:(u.commissionPct!=null?u.commissionPct:'—')}%</small>`:'<br><small style="color:var(--gray-400)"><i class="fas fa-percent"></i> Sin comisión propia · usa la de la agencia</small>'}</div><div class="user-card-actions"><button class="btn-edit" onclick="abrirEditorAgente('${u.id}')" title="Editar datos"><i class="fas fa-pen"></i></button><button class="btn-edit" onclick="abrirFinanzasAgente('${u.id}')" title="Dinero y puntos"><i class="fas fa-wallet"></i></button><button class="btn-edit" onclick="openComisionAgente('${u.id}')" title="Comisión"><i class="fas fa-percent"></i></button><button class="btn-edit" onclick="showProfile('${u.id}')" title="Ver perfil"><i class="fas fa-eye"></i></button>${(u.email||'').toLowerCase()!==ADMIN_EMAIL?`<button class="btn-reject" onclick="deleteUser('${u.id}')"><i class="fas fa-trash"></i></button>`:''}</div></div>`;
+        const tarjeta = (u) => `<div class="user-card"><div class="user-card-avatar">${u.profilePhoto?`<img src="${safeUrl(u.profilePhoto)}" alt="" loading="lazy">`:'<i class="fas fa-user"></i>'}</div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')} ${(u.email||'').toLowerCase()===ADMIN_EMAIL?'<span class="admin-badge">Admin</span>':''}</h4><p>${mvEsc(u.email||'')}</p><small style="color:var(--gray-500)"><i class="fas fa-id-badge" style="color:var(--accent,#C9A227)"></i> ${mvEsc(u.role||'Asesor Inmobiliario')}</small>${u.commissionSale!=null||u.commissionRent!=null||u.commissionPct!=null?`<br><small style="color:#8a6d12"><i class="fas fa-percent"></i> Venta: ${u.commissionSale!=null?u.commissionSale:(u.commissionPct!=null?u.commissionPct:'—')}% · Alq: ${u.commissionRent!=null?u.commissionRent:(u.commissionPct!=null?u.commissionPct:'—')}%</small>`:'<br><small style="color:var(--gray-400)"><i class="fas fa-percent"></i> Sin comisión propia · usa la de la agencia</small>'}</div><div class="user-card-actions"><button class="btn-edit" onclick="abrirEditorAgente('${escJ(u.id)}')" title="Editar datos"><i class="fas fa-pen"></i></button><button class="btn-edit" onclick="abrirFinanzasAgente('${escJ(u.id)}')" title="Dinero y puntos"><i class="fas fa-wallet"></i></button><button class="btn-edit" onclick="openComisionAgente('${escJ(u.id)}')" title="Comisión"><i class="fas fa-percent"></i></button><button class="btn-edit" onclick="showProfile('${escJ(u.id)}')" title="Ver perfil"><i class="fas fa-eye"></i></button>${(u.email||'').toLowerCase()!==ADMIN_EMAIL?`<button class="btn-reject" onclick="deleteUser('${escJ(u.id)}')"><i class="fas fa-trash"></i></button>`:''}</div></div>`;
 
         // Los pendientes van primero y con sus propios botones: es lo único que
         // requiere una decisión, el resto es consulta.
         const bloquePend = pendientes.length ? `<div class="eq-sec"><span>Esperando aprobación</span><b>${pendientes.length}</b><i></i></div>` +
-          pendientes.map(u => `<div class="user-card pend"><div class="user-card-avatar">${u.profilePhoto?`<img src="${safeUrl(u.profilePhoto)}" alt="" loading="lazy">`:'<i class="fas fa-user"></i>'}</div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')}</h4><p>${mvEsc(u.email||'')}</p><small style="color:var(--gray-500)">${u.createdAt?'Solicitó el '+new Date(u.createdAt).toLocaleDateString('es-UY'):''}</small></div><div class="user-card-actions"><button class="btn-approve" onclick="approveUser('${u.id}')"><i class="fas fa-check"></i> Aprobar</button><button class="btn-reject" onclick="rejectUser('${u.id}')"><i class="fas fa-xmark"></i></button></div></div>`).join('') : '';
+          pendientes.map(u => `<div class="user-card pend"><div class="user-card-avatar">${u.profilePhoto?`<img src="${safeUrl(u.profilePhoto)}" alt="" loading="lazy">`:'<i class="fas fa-user"></i>'}</div><div class="user-card-info"><h4>${mvEsc(u.name||'Sin nombre')}</h4><p>${mvEsc(u.email||'')}</p><small style="color:var(--gray-500)">${u.createdAt?'Solicitó el '+new Date(u.createdAt).toLocaleDateString('es-UY'):''}</small></div><div class="user-card-actions"><button class="btn-approve" onclick="approveUser('${escJ(u.id)}')"><i class="fas fa-check"></i> Aprobar</button><button class="btn-reject" onclick="rejectUser('${escJ(u.id)}')"><i class="fas fa-xmark"></i></button></div></div>`).join('') : '';
 
         const cfg = await db.collection('adminData').doc('comisiones').get().catch(() => null);
         const d = (cfg && cfg.exists) ? cfg.data() : {};
@@ -7826,7 +7830,7 @@
             const estado = t.approved
               ? '<span style="color:var(--success)">✓ Publicado</span>'
               : '<span style="color:var(--gold,#C9A227)">⏳ Pendiente</span>';
-            return `<div class="user-card"><div class="user-card-avatar"><i class="fas fa-quote-left"></i></div><div class="user-card-info"><h4>${t.name||'Anónimo'} ${t.role?`<small style="color:var(--gray-500);font-weight:normal">· ${t.role}</small>`:''}</h4><p style="font-style:italic">"${(t.text||'').slice(0,160)}${(t.text||'').length>160?'…':''}"</p><small style="color:var(--gray-400)"><i class="fas fa-map-pin"></i> ${donde} · ${estado}</small></div><div class="user-card-actions">${!t.approved?`<button class="btn-approve" onclick="approveTestimonial('${t.id}')" title="Aprobar y publicar"><i class="fas fa-check"></i></button>`:`<button class="btn-edit" onclick="unpublishTestimonial('${t.id}')" title="Despublicar"><i class="fas fa-eye-slash"></i></button>`}<button class="btn-reject" onclick="deleteTestimonial('${t.id}')" title="Eliminar"><i class="fas fa-trash"></i></button></div></div>`;
+            return `<div class="user-card"><div class="user-card-avatar"><i class="fas fa-quote-left"></i></div><div class="user-card-info"><h4>${mvEsc(t.name||'Anónimo')} ${t.role?`<small style="color:var(--gray-500);font-weight:normal">· ${mvEsc(t.role)}</small>`:''}</h4><p style="font-style:italic">"${mvEsc((t.text||'').slice(0,160))}${(t.text||'').length>160?'…':''}"</p><small style="color:var(--gray-400)"><i class="fas fa-map-pin"></i> ${mvEsc(donde)} · ${estado}</small></div><div class="user-card-actions">${!t.approved?`<button class="btn-approve" onclick="approveTestimonial('${escJ(t.id)}')" title="Aprobar y publicar"><i class="fas fa-check"></i></button>`:`<button class="btn-edit" onclick="unpublishTestimonial('${escJ(t.id)}')" title="Despublicar"><i class="fas fa-eye-slash"></i></button>`}<button class="btn-reject" onclick="deleteTestimonial('${escJ(t.id)}')" title="Eliminar"><i class="fas fa-trash"></i></button></div></div>`;
           }).join('');
         }
       } else if (tb === 'comisiones') {
@@ -7988,7 +7992,7 @@
             // Datos de cobro del agente (para que el admin transfiera): todas sus cuentas.
             const cobro = htmlCobro(cuentasDeAgente(u, bancos));
             const rank = u.role ? `<div class="com-rank">${mvEsc(u.role)}</div>` : '';
-            return `<div class="com-agent ${hasCom ? '' : 'nocom'}" data-name="${mvEsc((u.name || '').toLowerCase())}" data-com="${hasCom ? 1 : 0}" data-ref="${hasRef ? 1 : 0}"><div class="com-av">${photo}</div><div class="com-body"><div class="com-name">${mvEsc(u.name || 'Sin nombre')}</div>${rank}<div class="com-pills">${pills}${refPill}</div>${earn}${cobro}</div><button class="com-edit" onclick="openComisionAgente('${u._uid}')" title="Editar comisión y referente"><i class="fas fa-sliders-h"></i></button></div>`;
+            return `<div class="com-agent ${hasCom ? '' : 'nocom'}" data-name="${mvEsc((u.name || '').toLowerCase())}" data-com="${hasCom ? 1 : 0}" data-ref="${hasRef ? 1 : 0}"><div class="com-av">${photo}</div><div class="com-body"><div class="com-name">${mvEsc(u.name || 'Sin nombre')}</div>${rank}<div class="com-pills">${pills}${refPill}</div>${earn}${cobro}</div><button class="com-edit" onclick="openComisionAgente('${escJ(u._uid)}')" title="Editar comisión y referente"><i class="fas fa-sliders-h"></i></button></div>`;
           }).join('');
           html += '<div class="com-empty" id="comEmpty" style="display:none;grid-column:1/-1">No hay agentes con ese filtro.</div>';
           html += '</div>';
@@ -8240,9 +8244,9 @@
     if (l.mensaje) rows += '<div class="sol-row"><i class="fas fa-comment"></i><span class="lbl">Mensaje</span><span class="val"><div class="sol-msg">' + mvEsc(l.mensaje) + '</div></span></div>';
     let foot = '';
     if (wa) foot += '<a class="sol-act wa" href="https://wa.me/' + wa + '" target="_blank" rel="noopener"><i class="fab fa-whatsapp"></i> WhatsApp</a>';
-    if (est !== 'contactado') foot += '<button class="sol-act ok" onclick="solMarcar(\'' + l.id + '\',\'contactado\')"><i class="fas fa-check"></i> Marcar contactada</button>';
-    if (est !== 'archivado') foot += '<button class="sol-act arch" onclick="solMarcar(\'' + l.id + '\',\'archivado\')"><i class="fas fa-box-archive"></i> Archivar</button>';
-    else foot += '<button class="sol-act arch" onclick="solMarcar(\'' + l.id + '\',\'nuevo\')"><i class="fas fa-rotate-left"></i> Reabrir</button>';
+    if (est !== 'contactado') foot += '<button class="sol-act ok" onclick="solMarcar(\'' + escJ(l.id) + '\',\'contactado\')"><i class="fas fa-check"></i> Marcar contactada</button>';
+    if (est !== 'archivado') foot += '<button class="sol-act arch" onclick="solMarcar(\'' + escJ(l.id) + '\',\'archivado\')"><i class="fas fa-box-archive"></i> Archivar</button>';
+    else foot += '<button class="sol-act arch" onclick="solMarcar(\'' + escJ(l.id) + '\',\'nuevo\')"><i class="fas fa-rotate-left"></i> Reabrir</button>';
     return '<div class="sol-card"><div class="sol-h"><span class="sol-nombre">' + mvEsc(l.nombre || '(sin nombre)') + '</span><span class="sol-when">' + mvEsc(_solFecha(l.createdAt)) + '</span><span class="sol-badge ' + mvEsc(est) + '">' + (est === 'nuevo' ? 'Nueva' : est === 'contactado' ? 'Contactada' : 'Archivada') + '</span></div><div class="sol-rows">' + rows + '</div><div class="sol-f">' + foot + '</div></div>';
   }
   function solRender() {
@@ -8361,8 +8365,8 @@
       ? '<i class="fas fa-rotate-left"></i> Volver a sin revisar'
       : '<i class="fas fa-check"></i> Aprobar';
     const markBtn = (r.revisado || r.rechazada) ? '' :
-      '<button class="rev-mark" onclick="revMarcar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\',true)"><i class="fas fa-check"></i> Aprobar</button>'
-      + '<button class="rev-rechazar" onclick="revRechazar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\')"><i class="fas fa-xmark"></i> Rechazar</button>';
+      '<button class="rev-mark" onclick="revMarcar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\',true)"><i class="fas fa-check"></i> Aprobar</button>'
+      + '<button class="rev-rechazar" onclick="revRechazar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\')"><i class="fas fa-xmark"></i> Rechazar</button>';
     return '<div class="rev-card">'
       + '<div class="rev-h">'
       + '<span class="rev-tipo" style="background:' + t.color + '1f; color:' + t.color + '"><i class="fas ' + t.icon + '"></i> ' + mvEsc(t.label) + '</span>'
@@ -8370,11 +8374,11 @@
       + '<span class="rev-when">' + mvEsc(_revFecha(r.fecha)) + '</span>'
       + badge
       + '<div class="rev-kwrap">'
-      + '<button class="rev-kebab" onclick="revToggleMenu(event,\'' + mvEsc(r.id) + '\')"><i class="fas fa-ellipsis-vertical"></i></button>'
+      + '<button class="rev-kebab" onclick="revToggleMenu(event,\'' + escJ(r.id) + '\')"><i class="fas fa-ellipsis-vertical"></i></button>'
       + '<div class="rev-menu" id="revMenu-' + mvEsc(r.id) + '">'
-      + '<button onclick="revMarcar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\',' + (!r.revisado) + ')">' + toggleTxt + '</button>'
-      + (r.rechazada ? '' : '<button onclick="revRechazar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\')"><i class="fas fa-xmark"></i> Rechazar con motivo</button>')
-      + '<button class="danger" onclick="revEliminar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\')"><i class="fas fa-trash"></i> Eliminar</button>'
+      + '<button onclick="revMarcar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\',' + (!r.revisado) + ')">' + toggleTxt + '</button>'
+      + (r.rechazada ? '' : '<button onclick="revRechazar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\')"><i class="fas fa-xmark"></i> Rechazar con motivo</button>')
+      + '<button class="danger" onclick="revEliminar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\')"><i class="fas fa-trash"></i> Eliminar</button>'
       + '</div>'
       + '</div>'
       + '</div>'
@@ -8386,9 +8390,9 @@
       + '</div></div>'
       + '<div class="rev-f">'
       + verInf
-      + '<button class="rev-lnk ghost" onclick="revToggleMore(\'' + mvEsc(r.id) + '\',this)"><i class="fas fa-list"></i> Ver detalles <i class="fas fa-chevron-down" style="font-size:.7rem"></i></button>'
+      + '<button class="rev-lnk ghost" onclick="revToggleMore(\'' + escJ(r.id) + '\',this)"><i class="fas fa-list"></i> Ver detalles <i class="fas fa-chevron-down" style="font-size:.7rem"></i></button>'
       + markBtn
-      + '<button class="rev-trash" title="Eliminar" onclick="revEliminar(\'' + r._uid + '\',\'' + r._field + '\',\'' + mvEsc(r.id) + '\')"><i class="fas fa-trash"></i></button>'
+      + '<button class="rev-trash" title="Eliminar" onclick="revEliminar(\'' + escJ(r._uid) + '\',\'' + r._field + '\',\'' + escJ(r.id) + '\')"><i class="fas fa-trash"></i></button>'
       + '</div>'
       + '</div>';
   }
@@ -8923,7 +8927,7 @@
     const marca = e.prob ? ' ' + e.tono : '';
     const apagado = !e.prob && (e.tono === 'nada' || e.tono === 'pausa') ? ' apagado' : '';
     const aria = `${nombre}: ${e.aria || e.txt.toLowerCase()}${n ? ', ' + n.texto.toLowerCase() : ''}. Abre Portales`;
-    return `<button type="button" class="tg-chip${marca}" onclick="openMLModal('${id}',{portal:'${clave}'})" aria-label="${mvEsc(aria)}" title="${nombre}">` +
+    return `<button type="button" class="tg-chip${marca}" onclick="openMLModal('${escJ(id)}',{portal:'${clave}'})" aria-label="${mvEsc(aria)}" title="${nombre}">` +
       `<span class="tg-sig"><span class="tg-sg ${sigla.toLowerCase()}">${sigla}</span><span class="tg-punto" style="background:${TG_PUNTO[e.tono] || TG_PUNTO.nada}"></span></span>` +
       `<span class="tg-est${marca}${apagado}">${mvEsc(e.txt)}</span>` +
       (n ? `<span class="tg-nivel ${n.tono}">${iconoNivel(n.tono) ? `<i class="fas ${iconoNivel(n.tono)}" aria-hidden="true"></i>` : ''}${mvEsc(n.texto)}</span>` : '') +
@@ -8993,7 +8997,7 @@
     let aviso = '';
     if (prob) {
       aviso = `<div class="tg-alerta${prob[1].tono === 'mal' ? ' mal' : ''}"><span>${mvEsc(prob[1].prob)}</span>` +
-        `<button type="button" onclick="openMLModal('${id}',{portal:'${prob[0]}'})">Ver y arreglar</button></div>`;
+        `<button type="button" onclick="openMLModal('${escJ(id)}',{portal:'${prob[0]}'})">Ver y arreglar</button></div>`;
     } else if ((p.status || 'available') === 'reserved') {
       // Reservada: cada portal pausa su aviso solo y lo vuelve a mostrar si se libera.
       const pz = [['Mercado Libre', ml], ['InfoCasas', ic], ['Casas y Más', cm]].filter(x => x[1].txt === 'Pausada').map(x => x[0]);
@@ -9005,13 +9009,13 @@
       `<div class="tg-cab"><button type="button" class="tg-lab" aria-expanded="${tgPlegado() ? 'false' : 'true'}" onclick="alternarPortalesTarjeta()">Portales` +
       `<i class="fas fa-chevron-down" aria-hidden="true"></i>` +
       `<span class="tg-mini" aria-hidden="true">${[ml, ic, cm].map(e => `<span style="background:${TG_PUNTO[e.tono] || TG_PUNTO.nada}"></span>`).join('')}</span></button>` +
-      `<button type="button" class="tg-ver" onclick="openMLModal('${id}')">Ver detalle<i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>` +
+      `<button type="button" class="tg-ver" onclick="openMLModal('${escJ(id)}')">Ver detalle<i class="fas fa-chevron-right" aria-hidden="true"></i></button></div>` +
       `<div class="tg-chips">${tgChip(id, 'ml', 'ML', 'Mercado Libre', ml, tgNivel(p, 'ml'))}${tgChip(id, 'infocasas', 'IC', 'InfoCasas', ic, tgNivel(p, 'infocasas'))}${tgChip(id, 'casasymas', 'CM', 'Casas y Más', cm, tgNivel(p, 'casasymas'))}</div>` +
       aviso +
       `<div class="tg-acts">` +
-      `<button type="button" class="tg-b tg-pri" onclick="openPropertyFormTab('${id}')"><i class="fas fa-pen" aria-hidden="true"></i>Editar</button>` +
-      `<button type="button" class="tg-b" onclick="openVisitModal('${id}')"><i class="fas fa-calendar-plus" aria-hidden="true"></i>Agendar visita</button>` +
-      `<button type="button" class="tg-b tg-mas" aria-label="Más acciones" aria-haspopup="menu" aria-expanded="false" onclick="abrirMasAcciones('${id}',this)"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` +
+      `<button type="button" class="tg-b tg-pri" onclick="openPropertyFormTab('${escJ(id)}')"><i class="fas fa-pen" aria-hidden="true"></i>Editar</button>` +
+      `<button type="button" class="tg-b" onclick="openVisitModal('${escJ(id)}')"><i class="fas fa-calendar-plus" aria-hidden="true"></i>Agendar visita</button>` +
+      `<button type="button" class="tg-b tg-mas" aria-label="Más acciones" aria-haspopup="menu" aria-expanded="false" onclick="abrirMasAcciones('${escJ(id)}',this)"><i class="fas fa-ellipsis" aria-hidden="true"></i></button>` +
       `</div></div>`;
   }
 
@@ -9296,7 +9300,7 @@
       </p>
       <div class="ctr-modal-actions">
         <button class="ctr-btn" onclick="cerrarModalDest()">Cerrar</button>
-        <button class="ctr-btn primary" onclick="liberarDestacado('${id}')">Liberar destacado</button>
+        <button class="ctr-btn primary" onclick="liberarDestacado('${escJ(id)}')">Liberar destacado</button>
       </div>`);
   }
 
@@ -9318,7 +9322,7 @@
     }).join('');
 
     const extra = est && est.puedeComprarExtra
-      ? `<button class="ctr-btn primary" onclick="destacarPropiedad('${id}', true)">
+      ? `<button class="ctr-btn primary" onclick="destacarPropiedad('${escJ(id)}', true)">
            Sumar extra por ${est.costoExtra} puntos</button>`
       : '';
 
@@ -9939,7 +9943,7 @@
       const ini = (c.name || '?').charAt(0).toUpperCase(),
         ph = waNum(c.phoneNormalized || c.phone || ''),
         so = c.createdByName || c.ownerName;
-      return `<div class="client-card" onclick="showClientProfile('${c.id}')" style="cursor:pointer"><div class="client-card-top"><div class="client-avatar">${ini}</div><div class="client-card-name"><h3>${mvEsc(c.name||'Sin nombre')}</h3>${so?`<div class="client-owner"><i class="fas fa-user-tie"></i> ${mvEsc(c.createdByName||c.ownerName)}</div>`:''}<div style="font-size:.74rem;color:var(--gray-500,#999);margin-top:3px"><i class="fas fa-home"></i> ${(c._propCount||0)>0?`${c._propCount} propiedad${c._propCount===1?'':'es'}`:'Sin propiedades'}</div></div><span class="client-status ${c.status||'nuevo'}">${CLIENT_STATUS[c.status]||c.status||'Nuevo'}</span></div>${c.interest&&il[c.interest]?`<div class="client-interest-tag">${il[c.interest]}</div>`:''}<div class="client-meta"><div class="client-meta-row"><i class="fas fa-phone"></i> ${c.phoneNormalized||((c.areaCode||'')+(c.phone||''))||'—'}</div>${c.email?`<div class="client-meta-row"><i class="fas fa-envelope"></i> ${mvEsc(c.email)}</div>`:''}${c.budget?`<div class="client-meta-row"><i class="fas fa-coins"></i> ${mvEsc(c.budget)}</div>`:''}${c.link?`<div class="client-meta-row"><i class="fas fa-link"></i> <a href="${c.link}" target="_blank" rel="noopener" style="color:var(--primary)" onclick="event.stopPropagation()">Ver link</a></div>`:''}</div>${c.notes?`<div class="client-notes-preview">${mvEsc(c.notes)}</div>`:''}<div class="client-actions">${ph?`<a class="ca-wa" href="https://wa.me/${ph}" target="_blank" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i> WhatsApp</a>`:''}<button class="ca-edit" onclick="event.stopPropagation();openClientModal('${c.id}')"><i class="fas fa-edit"></i> Editar</button><button class="ca-del" onclick="event.stopPropagation();deleteClient('${c.id}')"><i class="fas fa-trash"></i></button></div></div>`
+      return `<div class="client-card" onclick="showClientProfile('${escJ(c.id)}')" style="cursor:pointer"><div class="client-card-top"><div class="client-avatar">${ini}</div><div class="client-card-name"><h3>${mvEsc(c.name||'Sin nombre')}</h3>${so?`<div class="client-owner"><i class="fas fa-user-tie"></i> ${mvEsc(c.createdByName||c.ownerName)}</div>`:''}<div style="font-size:.74rem;color:var(--gray-500,#999);margin-top:3px"><i class="fas fa-home"></i> ${(c._propCount||0)>0?`${c._propCount} propiedad${c._propCount===1?'':'es'}`:'Sin propiedades'}</div></div><span class="client-status ${c.status||'nuevo'}">${CLIENT_STATUS[c.status]||c.status||'Nuevo'}</span></div>${c.interest&&il[c.interest]?`<div class="client-interest-tag">${il[c.interest]}</div>`:''}<div class="client-meta"><div class="client-meta-row"><i class="fas fa-phone"></i> ${c.phoneNormalized||((c.areaCode||'')+(c.phone||''))||'—'}</div>${c.email?`<div class="client-meta-row"><i class="fas fa-envelope"></i> ${mvEsc(c.email)}</div>`:''}${c.budget?`<div class="client-meta-row"><i class="fas fa-coins"></i> ${mvEsc(c.budget)}</div>`:''}${c.link?`<div class="client-meta-row"><i class="fas fa-link"></i> <a href="${c.link}" target="_blank" rel="noopener" style="color:var(--primary)" onclick="event.stopPropagation()">Ver link</a></div>`:''}</div>${c.notes?`<div class="client-notes-preview">${mvEsc(c.notes)}</div>`:''}<div class="client-actions">${ph?`<a class="ca-wa" href="https://wa.me/${ph}" target="_blank" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i> WhatsApp</a>`:''}<button class="ca-edit" onclick="event.stopPropagation();openClientModal('${escJ(c.id)}')"><i class="fas fa-edit"></i> Editar</button><button class="ca-del" onclick="event.stopPropagation();deleteClient('${escJ(c.id)}')"><i class="fas fa-trash"></i></button></div></div>`
     }).join('')
   }
 
@@ -9986,7 +9990,7 @@
       grid.innerHTML = props.map(p => {
         const img = p.images && p.images[0] ? p.images[0] : 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=400';
         const agent = p.ownerName || 'Agente';
-        return `<div class="property-card" onclick="openPropertyTab('${p.id}')" style="cursor:pointer"><div class="card-image"><img src="${img}" alt="${p.title||''}" loading="lazy"></div><div class="card-content"><div class="card-price">${formatPrice(p.price, p.currency||'USD')}${p.type==='rent'?'<span>/mes</span>':''}</div><h3 class="card-title">${mvEsc(p.title||'Propiedad')}</h3><div class="card-location"><i class="fas fa-map-marker-alt"></i> ${getLocationString(p)}</div><div class="client-meta-row" style="margin-top:8px;color:var(--gray-500,#777)"><i class="fas fa-user-tie"></i> Cargada por ${mvEsc(agent)}</div></div><div class="card-footer"><span class="card-views"><i class="fas fa-eye"></i> ${p.views||0}</span><button class="ca-edit" onclick="event.stopPropagation();openPropertyFormTab('${p.id}')"><i class="fas fa-edit"></i> Editar</button></div></div>`
+        return `<div class="property-card" onclick="openPropertyTab('${escJ(p.id)}')" style="cursor:pointer"><div class="card-image"><img src="${img}" alt="${p.title||''}" loading="lazy"></div><div class="card-content"><div class="card-price">${formatPrice(p.price, p.currency||'USD')}${p.type==='rent'?'<span>/mes</span>':''}</div><h3 class="card-title">${mvEsc(p.title||'Propiedad')}</h3><div class="card-location"><i class="fas fa-map-marker-alt"></i> ${getLocationString(p)}</div><div class="client-meta-row" style="margin-top:8px;color:var(--gray-500,#777)"><i class="fas fa-user-tie"></i> Cargada por ${mvEsc(agent)}</div></div><div class="card-footer"><span class="card-views"><i class="fas fa-eye"></i> ${p.views||0}</span><button class="ca-edit" onclick="event.stopPropagation();openPropertyFormTab('${escJ(p.id)}')"><i class="fas fa-edit"></i> Editar</button></div></div>`
       }).join('')
     } catch (e) {
       console.error('Error cargando propiedades del cliente:', e);

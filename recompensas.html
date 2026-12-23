@@ -370,6 +370,10 @@
     const auth = firebase.auth();
     const db = firebase.firestore();
 
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function show(id){ ['loadingState','authState','content'].forEach(x=>{ document.getElementById(x).hidden = (x!==id); }); }
     function toast(msg, err){ const w=document.getElementById('avisos'); const t=document.createElement('div'); t.className='aviso'+(err?' err':''); t.innerHTML='<i class="fas fa-'+(err?'circle-exclamation':'circle-check')+'"></i><div>'+esc(msg)+'</div>'; w.appendChild(t); requestAnimationFrame(()=>t.classList.add('show')); setTimeout(()=>{ t.classList.remove('show'); setTimeout(()=>t.remove(),300); },3800); }
@@ -792,7 +796,7 @@
         +   '<h4>Condiciones</h4><ul>'+condicionesDe(r).map(c=>'<li>'+esc(c)+'</li>').join('')+'</ul>'
         +   '<div class="rc-pie">'
         +     '<div class="rc-fila"><div class="costo"><i class="fas fa-coins"></i><b>'+nf(e.costo)+'</b><span>puntos</span></div>'
-        +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="cerrarDetalle(); canjear(\''+esc(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
+        +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="cerrarDetalle(); canjear(\''+escJ(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
         +     (e.noPlata && !e.stockOut && !e.limiteAlcanzado ? '<small style="color:var(--muted)">Tenés '+nf(Math.max(0,s))+' de '+nf(e.costo)+' · te faltan '+pts(e.falta)+'</small>' : '')
         +   '</div>'
         + '</div>';
@@ -891,10 +895,10 @@
           +   '<h3>'+esc(r.nombre||'Recompensa')+(visible(r)?'':'<span class="tag-off">Oculta para los agentes</span>')+'</h3>'
           // La descripción se resume en 3 líneas; "Leer más" abre el detalle completo con sus condiciones.
           +   (r.descripcion ? '<div class="rc-desc clamp">'+esc(r.descripcion)+'</div>' : '')
-          +   '<button type="button" class="leer" onclick="verDetalle(\''+esc(r.id)+'\', this)">Leer más <i class="fas fa-arrow-right" style="font-size:.72rem"></i></button>'
+          +   '<button type="button" class="leer" onclick="verDetalle(\''+escJ(r.id)+'\', this)">Leer más <i class="fas fa-arrow-right" style="font-size:.72rem"></i></button>'
           +   '<div class="rc-pie">'
           +     '<div class="rc-fila"><div class="costo"><i class="fas fa-coins"></i><b>'+nf(e.costo)+'</b><span>puntos</span></div>'
-          +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="canjear(\''+esc(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
+          +     '<button type="button" class="btn btn-oro" '+(dis?'disabled':'')+' onclick="canjear(\''+escJ(r.id)+'\')">'+(e.stockOut?'Agotado':(e.limiteAlcanzado?(e.limite===1?'Canjeado':'Límite'):(e.noPlata?'Faltan '+nf(e.falta):'<i class="fas fa-gift"></i> Canjear')))+'</button></div>'
           +     (e.noPlata && !e.stockOut && !e.limiteAlcanzado ? '<div class="falta"><div class="barra"><i style="width:'+pct+'%"></i></div><small>Tenés '+nf(Math.max(0,s))+' de '+nf(e.costo)+' · te faltan '+pts(e.falta)+'</small></div>' : '')
           +     (meta.length ? '<div class="rc-meta">'+meta.map(m=>'<span>'+m+'</span>').join('')+'</div>' : '')
           +   '</div>'
@@ -960,13 +964,20 @@
       let html = '<div class="seg" role="group" aria-label="Filtrar canjes">' + filtros.map(f=>'<button type="button" aria-pressed="'+(filtroCanjes===f[0])+'" onclick="setFiltroCanjes(\''+f[0]+'\')">'+f[1]+'<span class="n">'+cuenta(f[0])+'</span></button>').join('') + '</div>';
       if(!list.length){ p.innerHTML = html + '<div class="vacio"><i class="fas fa-check-double"></i>'+(filtroCanjes==='pendiente'?'No hay canjes pendientes.':'No hay canjes en esta lista.')+'</div>'; return; }
       html += '<div class="lista">' + list.map(c=>{
-        let acc = '';
+        let acc = '', sal = '';
+        // Su saldo ya tiene descontado este canje: si da negativo, no le alcanza.
+        if(!esDestacado(c) && c.status==='pendiente'){
+          const s = saldo(c.agenteUid);
+          sal = s < 0
+            ? '<div class="item-m" style="color:#c0392b;font-weight:600"><i class="fas fa-triangle-exclamation"></i> No le alcanza: le faltan '+pts(-s)+'</div>'
+            : '<div class="item-m">Le alcanza. Después le quedan '+pts(s)+'</div>';
+        }
         if(!esDestacado(c)){
-          if(c.status==='pendiente') acc = '<div class="item-acc"><button type="button" class="btn btn-ok btn-sm" onclick="setCanje(\''+esc(c.id)+'\',\'aprobado\')"><i class="fas fa-check"></i> Aprobar</button><button type="button" class="btn btn-no btn-sm" onclick="setCanje(\''+esc(c.id)+'\',\'rechazado\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
-          else if(c.status==='aprobado') acc = '<div class="item-acc"><button type="button" class="btn btn-tinta btn-sm" onclick="setCanje(\''+esc(c.id)+'\',\'entregado\')"><i class="fas fa-box"></i> Marcar entregado</button></div>';
+          if(c.status==='pendiente') acc = '<div class="item-acc"><button type="button" class="btn btn-ok btn-sm" onclick="setCanje(\''+escJ(c.id)+'\',\'aprobado\')"><i class="fas fa-check"></i> Aprobar</button><button type="button" class="btn btn-no btn-sm" onclick="setCanje(\''+escJ(c.id)+'\',\'rechazado\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
+          else if(c.status==='aprobado') acc = '<div class="item-acc"><button type="button" class="btn btn-tinta btn-sm" onclick="setCanje(\''+escJ(c.id)+'\',\'entregado\')"><i class="fas fa-box"></i> Marcar entregado</button></div>';
         }
         return '<div class="item">' + icono(c)
-          + '<div class="item-tx"><div class="item-t">'+esc(c.agenteNombre||'Agente')+' <small>· '+esc(nombreCanje(c))+'</small></div><div class="item-m">'+pts(c.costoPuntos)+(fechaCanje(c)?' · '+fmtF(fechaCanje(c)):'')+'</div></div>'
+          + '<div class="item-tx"><div class="item-t">'+esc(c.agenteNombre||'Agente')+' <small>· '+esc(nombreCanje(c))+'</small></div><div class="item-m">'+pts(c.costoPuntos)+(fechaCanje(c)?' · '+fmtF(fechaCanje(c)):'')+'</div>'+sal+'</div>'
           + pill(c) + acc + '</div>';
       }).join('') + '</div>';
       p.innerHTML = html;
@@ -976,6 +987,13 @@
         const c0 = canjes.find(x=>x.id===id);
         const ok = await confirmar('¿Rechazar el canje?', (c0?(c0.agenteNombre||'El agente')+' recupera '+pts(c0.costoPuntos)+'.':''), { si:'Rechazar', icono:'fa-xmark', peligro:true });
         if(!ok) return;
+      }
+      if(status==='aprobado'){
+        const c1 = canjes.find(x=>x.id===id), s1 = c1 ? saldo(c1.agenteUid) : 0;
+        if(s1 < 0){
+          const ok1 = await confirmar('No le alcanzan los puntos', (c1.agenteNombre||'Al agente')+': le faltan '+pts(-s1)+' para este canje. ¿Aprobarlo igual?', { si:'Aprobar igual', icono:'fa-triangle-exclamation', peligro:true });
+          if(!ok1) return;
+        }
       }
       try{
         await db.collection('canjes').doc(id).update({ status:status });
@@ -1138,8 +1156,8 @@
           + '<div class="item-tx"><div class="item-t">'+esc(r.nombre||'')+(visible(r)?'':'<span class="tag-off">Oculta</span>')+'</div>'
           +   '<div class="item-m">'+CATS[cat].label+' · '+pts(r.costoPuntos)+(r.stock!=null?(' · stock '+nf(r.stock)):'')+(r.limitePorAgente?(' · máx. '+esc(r.limitePorAgente)+' por agente'):'')
           +   (costos[r.id] && costos[r.id].presupuesto!=null ? ' · tope '+esc(costos[r.id].moneda||'USD')+' '+nf(costos[r.id].presupuesto) : '')+'</div></div>'
-          + '<div class="item-acc"><button type="button" class="btn btn-borde btn-sm" onclick="editar(\''+esc(r.id)+'\')"><i class="fas fa-pen"></i> Editar</button>'
-          + '<button type="button" class="btn btn-no btn-sm" onclick="borrarRecompensa(\''+esc(r.id)+'\')" aria-label="Borrar '+esc(r.nombre||'')+'"><i class="fas fa-trash"></i></button></div>'
+          + '<div class="item-acc"><button type="button" class="btn btn-borde btn-sm" onclick="editar(\''+escJ(r.id)+'\')"><i class="fas fa-pen"></i> Editar</button>'
+          + '<button type="button" class="btn btn-no btn-sm" onclick="borrarRecompensa(\''+escJ(r.id)+'\')" aria-label="Borrar '+esc(r.nombre||'')+'"><i class="fas fa-trash"></i></button></div>'
           + '</div>';
       }).join('') + '</div>';
       p.innerHTML = html;

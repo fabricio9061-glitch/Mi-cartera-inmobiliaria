@@ -334,16 +334,24 @@ async function getAdminUser() {
   if (_adminCache.data && Date.now() - _adminCache.at < 5 * 60 * 1000) return _adminCache.data;
   let data = null;
   try {
-    const q = await db.collection("users").where("email", "==", ADMIN_EMAIL).limit(1).get();
-    if (!q.empty) data = { uid: q.docs[0].id, ...q.docs[0].data() };
-    if (!data) {
-      // Respaldo por si el email quedó guardado con otra capitalización.
-      const all = await db.collection("users").get();
-      const d = all.docs.find((x) => String(x.data().email || "").toLowerCase() === ADMIN_EMAIL);
-      if (d) data = { uid: d.id, ...d.data() };
-    }
+    // Se busca por la cuenta con la que inicia sesión, no por el correo escrito en
+    // el perfil: el de la cuenta es único y lo garantiza Authentication.
+    const cuenta = await admin.auth().getUserByEmail(ADMIN_EMAIL);
+    const s = await db.doc(`users/${cuenta.uid}`).get();
+    if (s.exists) data = { ...s.data(), uid: cuenta.uid };
   } catch (e) {
-    logger.warn("No se pudo buscar al admin:", e.message);
+    logger.warn("No se pudo buscar al admin por su cuenta:", e.message);
+  }
+  if (!data) {
+    // Respaldo si Authentication no contesta: el perfil aprobado con rango de CEO.
+    // Ninguno de los dos datos los puede escribir el propio usuario.
+    try {
+      const q = await db.collection("users").where("rank", "==", "ceo").get();
+      const d = q.docs.find((x) => x.data().status === "approved");
+      if (d) data = { ...d.data(), uid: d.id };
+    } catch (e) {
+      logger.warn("No se pudo buscar al admin por rango:", e.message);
+    }
   }
   if (data) _adminCache = { at: Date.now(), data };
   else logger.warn(`No se encontró al admin (${ADMIN_EMAIL}) en la colección users.`);

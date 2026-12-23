@@ -1749,6 +1749,10 @@
     function diasDesde(iso){ if(!iso) return 9999; var t=new Date(iso).getTime(); return isNaN(t)?9999:Math.floor((Date.now()-t)/86400000); }
 
     function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function escA(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/"/g,'&quot;'); }
     // Aviso corto. Acepta un segundo texto con el detalle: varias partes ya lo
     // pasaban (ej. "Propietario perdido" + qué pasa ahora), pero la función lo
@@ -2527,28 +2531,28 @@
           : '<div class="cq-prop sin"><i class="fas fa-circle-question"></i> Sin propiedad identificada</div>';
       var acc = '';
       if (e === 'descartada'){
-        acc = '<button type="button" class="cq-b" onclick="recuperarConsulta(event,\'' + id + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>';
+        acc = '<button type="button" class="cq-b" onclick="recuperarConsulta(event,\'' + escJ(id) + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>';
       } else if (e === 'proceso' || e === 'cerro'){
         // Ya avanzó: se le escribe o se abre la ficha. No se "pasa a Clientes" ni se descarta desde acá.
         if (wa) acc += '<a class="cq-b wa" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i> WhatsApp</a>';
-        acc += '<button type="button" class="cq-b ok" onclick="event.stopPropagation();showClientProfile(\'' + id + '\')"><i class="fas fa-address-card"></i> Ver ficha</button>';
+        acc += '<button type="button" class="cq-b ok" onclick="event.stopPropagation();showClientProfile(\'' + escJ(id) + '\')"><i class="fas fa-address-card"></i> Ver ficha</button>';
       } else {
         // Con el link de la publicación (el mismo de "Compartir" en el inicio): en
         // WhatsApp se ve con foto, precio y zona.
         var msgWa = 'Hola' + (primerNombre(c.name) ? ' ' + primerNombre(c.name) : '') + ', te escribo de MALAVE Inmobiliaria por tu consulta' +
           (portal ? ' en ' + portal : '') + (titulo ? ' sobre «' + titulo + '»' : '') + '.' + (p ? '\n' + urlVerPropiedad(p.id) : '');
-        if (wa) acc += '<a class="cq-b wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(msgWa) + '" target="_blank" rel="noopener" onclick="contactarConsulta(event,\'' + id + '\',\'whatsapp\')"><i class="fab fa-whatsapp"></i> WhatsApp</a>' +
-          '<a class="cq-b" href="tel:+' + wa + '" onclick="contactarConsulta(event,\'' + id + '\',\'llamada\')"><i class="fas fa-phone"></i> Llamar</a>';
-        else if (L.email) acc += '<a class="cq-b" href="mailto:' + escA(L.email) + '" onclick="contactarConsulta(event,\'' + id + '\',\'mail\')"><i class="fas fa-envelope"></i> Mail</a>';
+        if (wa) acc += '<a class="cq-b wa" href="https://wa.me/' + wa + '?text=' + encodeURIComponent(msgWa) + '" target="_blank" rel="noopener" onclick="contactarConsulta(event,\'' + escJ(id) + '\',\'whatsapp\')"><i class="fab fa-whatsapp"></i> WhatsApp</a>' +
+          '<a class="cq-b" href="tel:+' + wa + '" onclick="contactarConsulta(event,\'' + escJ(id) + '\',\'llamada\')"><i class="fas fa-phone"></i> Llamar</a>';
+        else if (L.email) acc += '<a class="cq-b" href="mailto:' + escA(L.email) + '" onclick="contactarConsulta(event,\'' + escJ(id) + '\',\'mail\')"><i class="fas fa-envelope"></i> Mail</a>';
         // Un interesado no "pasa a Clientes": Clientes es para los dueños.
-        if (!c._soloInteresado) acc += '<button type="button" class="cq-b ok" onclick="pasarAClientes(event,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>';
-        acc += '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + id + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
+        if (!c._soloInteresado) acc += '<button type="button" class="cq-b ok" onclick="pasarAClientes(event,\'' + escJ(id) + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>';
+        acc += '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + escJ(id) + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
       }
-      return '<article class="' + cls + '" data-id="' + id + '" tabindex="0" onclick="showClientProfile(\'' + id + '\')">' +
+      return '<article class="' + cls + '" data-id="' + id + '" tabindex="0" onclick="showClientProfile(\'' + escJ(id) + '\')">' +
         '<div class="cq-estado"><i class="pto"></i><span>' + esc(estado) + '</span>' + (portal ? '<em class="cq-portal">' + esc(portal) + '</em>' : '') + '</div>' +
         '<div class="cq-quien"><div style="min-width:0"><h3 title="' + escA(nombre) + '">' + esc(nombre) + '</h3>' +
           '<div class="cq-tel">' + (tel ? esc(fmtPhone(tel)) : 'Sin teléfono') + (quien ? ' <span>· ' + esc(quien) + '</span>' : '') + '</div></div>' +
-          '<button type="button" class="cc-ico" onclick="abrirMenuConsulta(event,\'' + id + '\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button></div>' +
+          '<button type="button" class="cc-ico" onclick="abrirMenuConsulta(event,\'' + escJ(id) + '\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button></div>' +
         (c._soloInteresado ? rotulo : '') + prop + (L.mensaje ? '<p class="cq-msg">' + esc(L.mensaje) + '</p>' : '') +
         '<div class="cq-acc">' + acc + '</div>' +
       '</article>';
@@ -2619,7 +2623,7 @@
       var m = document.createElement('div');
       m.className = 'cc-menu';
       m.innerHTML = '<div class="cc-menu-tit">¿Por qué la descartás?</div>' + Object.keys(MOTIVOS_DESCARTE).map(function(k){
-        return '<button type="button" onclick="cerrarMenuTarjeta();descartarConsulta(\'' + escA(id) + '\',\'' + k + '\')">' + esc(MOTIVOS_DESCARTE[k]) + '</button>';
+        return '<button type="button" onclick="cerrarMenuTarjeta();descartarConsulta(\'' + escJ(id) + '\',\'' + k + '\')">' + esc(MOTIVOS_DESCARTE[k]) + '</button>';
       }).join('');
       document.body.appendChild(m);
       var alto = m.offsetHeight;
@@ -2669,14 +2673,14 @@
       var m = document.createElement('div');
       m.className = 'cc-menu';
       m.innerHTML =
-        '<button onclick="cerrarMenuTarjeta();showClientProfile(\'' + sid + '\')"><i class="fas fa-address-card"></i> Ver ficha</button>' +
-        (e !== 'descartada' ? '<button onclick="etapaDesdeMenu(event,\'' + sid + '\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' : '') +
-        '<button onclick="cerrarMenuTarjeta();openClientModal(\'' + sid + '\')"><i class="fas fa-edit"></i> Editar datos</button>' +
-        (e === 'descartada' ? '<button onclick="cerrarMenuTarjeta();recuperarConsulta(null,\'' + sid + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>'
+        '<button onclick="cerrarMenuTarjeta();showClientProfile(\'' + escJ(sid) + '\')"><i class="fas fa-address-card"></i> Ver ficha</button>' +
+        (e !== 'descartada' ? '<button onclick="etapaDesdeMenu(event,\'' + escJ(sid) + '\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' : '') +
+        '<button onclick="cerrarMenuTarjeta();openClientModal(\'' + escJ(sid) + '\')"><i class="fas fa-edit"></i> Editar datos</button>' +
+        (e === 'descartada' ? '<button onclick="cerrarMenuTarjeta();recuperarConsulta(null,\'' + escJ(sid) + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>'
           : c._soloInteresado ? ''
-          : '<button onclick="cerrarMenuTarjeta();pasarAClientes(null,\'' + sid + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
-        (puedeTraspasarCliente(c) ? '<button onclick="cerrarMenuTarjeta();abrirTraspaso(\'' + sid + '\')"><i class="fas fa-right-left"></i> Asignar a otro agente</button>' : '') +
-        (isAdmin ? '<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\'' + sid + '\')"><i class="fas fa-trash"></i> Eliminar</button>' : '');
+          : '<button onclick="cerrarMenuTarjeta();pasarAClientes(null,\'' + escJ(sid) + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
+        (puedeTraspasarCliente(c) ? '<button onclick="cerrarMenuTarjeta();abrirTraspaso(\'' + escJ(sid) + '\')"><i class="fas fa-right-left"></i> Asignar a otro agente</button>' : '') +
+        (isAdmin ? '<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\'' + escJ(sid) + '\')"><i class="fas fa-trash"></i> Eliminar</button>' : '');
       document.body.appendChild(m);
       var r = ev.currentTarget.getBoundingClientRect();
       var alto = m.offsetHeight;
@@ -2700,13 +2704,13 @@
         tit = 'Consulta descartada' + (d.motivo ? ': ' + (MOTIVOS_DESCARTE[d.motivo] || d.motivo) : '');
         if (d.por) sub.push('La descartó ' + d.por + (d.at ? ' ' + relTime(d.at) : ''));
         sub.push('Llegó por ' + portal + (cuando ? ' el ' + cuando : ''));
-        acc = '<button type="button" class="cq-b" onclick="recuperarConsulta(null,\'' + id + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>';
+        acc = '<button type="button" class="cq-b" onclick="recuperarConsulta(null,\'' + escJ(id) + '\')"><i class="fas fa-rotate-left"></i> Recuperar</button>';
       } else {
         tit = 'Consulta de ' + portal + (cuando ? ' · ' + cuando : '');
         sub.push(e !== 'pendiente' ? textoContacto(c) : volvioAConsultar(c) ? 'Volvió a consultar: sin responder' : 'Sin responder');
         if (p) sub.push('Sobre ' + (p.title || 'la propiedad'));
-        acc = (c._soloInteresado ? '' : '<button type="button" class="cq-b ok" onclick="pasarAClientes(null,\'' + id + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
-          '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + id + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
+        acc = (c._soloInteresado ? '' : '<button type="button" class="cq-b ok" onclick="pasarAClientes(null,\'' + escJ(id) + '\')"><i class="fas fa-user-check"></i> Pasar a Clientes</button>') +
+          '<button type="button" class="cq-b no" onclick="abrirDescarte(event,\'' + escJ(id) + '\')"><i class="fas fa-xmark"></i> Descartar</button>';
       }
       box.className = 'cp-consulta ' + e;
       box.innerHTML = '<div class="cp-cq-ic"><i class="fas fa-inbox"></i></div>' +
@@ -3004,7 +3008,7 @@
       } else { borde = ' bl-' + sit; }
 
       var sel = _modoSeleccion && _seleccion.has(c.id);
-      var accion = _modoSeleccion ? 'toggleSeleccion(\''+c.id+'\')' : 'showClientProfile(\''+c.id+'\')';
+      var accion = _modoSeleccion ? 'toggleSeleccion(\''+escJ(c.id)+'\')' : 'showClientProfile(\''+escJ(c.id)+'\')';
 
       // --- Dueño: nombre, teléfono y, chiquito, lo que ayuda a ubicarlo ---
       var extra = [];
@@ -3049,19 +3053,19 @@
       // --- Etapa: la misma píldora de siempre (cambia la etapa) y el avance ---
       var paso = PASOS_FRANJA.indexOf(franjaDe(rs));
       var etapa = '<div class="cr-etapa">' +
-        '<span class="cc-etapa '+rs+'" role="button" title="Cambiar etapa" onclick="event.stopPropagation();abrirMenuEtapa(event,\''+c.id+'\')">'+esc(etiquetaEtapa(rs))+' <i class="fas fa-chevron-down"></i></span>' +
+        '<span class="cc-etapa '+rs+'" role="button" title="Cambiar etapa" onclick="event.stopPropagation();abrirMenuEtapa(event,\''+escJ(c.id)+'\')">'+esc(etiquetaEtapa(rs))+' <i class="fas fa-chevron-down"></i></span>' +
         (paso >= 0 && sit !== 'pausa' ? '<span class="cr-pasos" aria-hidden="true">'+PASOS_FRANJA.map(function(x, i){ return '<i'+(paso > 0 && i <= paso ? ' class="f"' : '')+'></i>'; }).join('')+'</span>' : '') +
       '</div>';
 
       // --- Seguimiento: lo que hay que hacer, o cuándo fue el último contacto ---
-      var mnu = 'event.stopPropagation();abrirMenuSituacion(event,\''+c.id+'\')';
+      var mnu = 'event.stopPropagation();abrirMenuSituacion(event,\''+escJ(c.id)+'\')';
       var dias = c._diasSinContacto!=null ? c._diasSinContacto : '?';
       var pulso = '';
       if (sit === 'pausa') pulso = '<div class="cc-pulso pausa" role="button" onclick="'+mnu+'"><i class="fas fa-circle-pause"></i><span>En pausa</span><u>Reactivar</u></div>';
       else if (sit === 'externo') pulso = '<div class="cc-pulso externo" role="button" onclick="'+mnu+'"><i class="fas fa-arrow-right-from-bracket"></i><span>Cerró por afuera</span></div>';
       else if (sit === 'perdido') pulso = '<div class="cc-pulso perdido"><i class="fas fa-circle-xmark"></i><span>Perdido</span></div>';
-      else if (pl === 'dormido') pulso = '<div class="cc-pulso dormido" role="button" onclick="event.stopPropagation();preguntarDormido(\''+c.id+'\')"><i class="fas fa-moon"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
-      else if (pl === 'enfriando') pulso = '<div class="cc-pulso enfriando" role="button" onclick="event.stopPropagation();preguntarDormido(\''+c.id+'\')"><i class="fas fa-temperature-half"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
+      else if (pl === 'dormido') pulso = '<div class="cc-pulso dormido" role="button" onclick="event.stopPropagation();preguntarDormido(\''+escJ(c.id)+'\')"><i class="fas fa-moon"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
+      else if (pl === 'enfriando') pulso = '<div class="cc-pulso enfriando" role="button" onclick="event.stopPropagation();preguntarDormido(\''+escJ(c.id)+'\')"><i class="fas fa-temperature-half"></i><span>Sin contacto hace '+diasTxt(dias)+'</span><u>Decidir</u></div>';
       else if (rs === 'reservado') pulso = '<div class="cc-pulso reservado"><i class="fas fa-handshake"></i><span>Falta la firma</span></div>';
       // Un cliente que ya estaba volvió a consultar por un portal: buena señal.
       var Lc = c._lead;
@@ -3082,7 +3086,7 @@
 
       var acc = '<div class="cc-acc">' +
         (ph?'<a class="cc-ico wa" href="https://wa.me/'+ph+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>':'') +
-        '<button class="cc-ico" onclick="abrirMenuTarjeta(event,\''+c.id+'\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button>' +
+        '<button class="cc-ico" onclick="abrirMenuTarjeta(event,\''+escJ(c.id)+'\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</div>';
 
       return '<div class="client-card cr-fila'+(c.archived?' archived':'')+(sit!=='activo'?' fuera-activo':'')+borde+
@@ -3169,10 +3173,10 @@
       var m = document.createElement('div');
       m.className = 'cc-menu';
       m.innerHTML =
-        '<button onclick="cerrarMenuTarjeta();openClientModal(\''+escA(id)+'\')"><i class="fas fa-edit"></i> Editar cliente</button>' +
-        (puedeTraspasarCliente(c)?'<button onclick="cerrarMenuTarjeta();abrirTraspaso(\''+escA(id)+'\')"><i class="fas fa-right-left"></i> Traspasar a otro agente</button>':'') +
-        '<button onclick="cerrarMenuTarjeta();archiveClient(\''+escA(id)+'\','+(c.archived?'false':'true')+')"><i class="fas fa-box-archive"></i> '+(c.archived?'Desarchivar':'Archivar')+'</button>' +
-        (isAdmin?'<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\''+escA(id)+'\')"><i class="fas fa-trash"></i> Eliminar</button>':'');
+        '<button onclick="cerrarMenuTarjeta();openClientModal(\''+escJ(id)+'\')"><i class="fas fa-edit"></i> Editar cliente</button>' +
+        (puedeTraspasarCliente(c)?'<button onclick="cerrarMenuTarjeta();abrirTraspaso(\''+escJ(id)+'\')"><i class="fas fa-right-left"></i> Traspasar a otro agente</button>':'') +
+        '<button onclick="cerrarMenuTarjeta();archiveClient(\''+escJ(id)+'\','+(c.archived?'false':'true')+')"><i class="fas fa-box-archive"></i> '+(c.archived?'Desarchivar':'Archivar')+'</button>' +
+        (isAdmin?'<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\''+escJ(id)+'\')"><i class="fas fa-trash"></i> Eliminar</button>':'');
       document.body.appendChild(m);
       var r = ev.currentTarget.getBoundingClientRect();
       var alto = m.offsetHeight;
@@ -3190,10 +3194,10 @@
       var m = document.createElement('div');
       m.className = 'cc-menu';
       m.innerHTML =
-        '<button onclick="etapaDesdeMenu(event,\''+escA(id)+'\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' +
-        '<button onclick="cerrarMenuTarjeta();openClientModal(\''+escA(id)+'\')"><i class="fas fa-edit"></i> Editar</button>' +
-        '<button onclick="cerrarMenuTarjeta();archiveClient(\''+escA(id)+'\','+(c.archived?'false':'true')+')"><i class="fas fa-box-archive"></i> '+(c.archived?'Desarchivar':'Archivar')+'</button>' +
-        (isAdmin?'<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\''+escA(id)+'\')"><i class="fas fa-trash"></i> Eliminar</button>':'');
+        '<button onclick="etapaDesdeMenu(event,\''+escJ(id)+'\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' +
+        '<button onclick="cerrarMenuTarjeta();openClientModal(\''+escJ(id)+'\')"><i class="fas fa-edit"></i> Editar</button>' +
+        '<button onclick="cerrarMenuTarjeta();archiveClient(\''+escJ(id)+'\','+(c.archived?'false':'true')+')"><i class="fas fa-box-archive"></i> '+(c.archived?'Desarchivar':'Archivar')+'</button>' +
+        (isAdmin?'<button class="peligro" onclick="cerrarMenuTarjeta();deleteClient(\''+escJ(id)+'\')"><i class="fas fa-trash"></i> Eliminar</button>':'');
       document.body.appendChild(m);
       var r = ev.currentTarget.getBoundingClientRect();
       // Si no entra abajo, se abre hacia arriba.
@@ -3264,9 +3268,9 @@
       ov.innerHTML = '<div class="dormido-box">' +
         '<div class="dormido-head"><i class="fas '+(frio?'fa-temperature-half':'fa-moon')+'"></i> '+(frio?'Cliente enfriándose':'Cliente sin actividad')+'</div>' +
         '<p class="dormido-p"><b>'+esc(c.name||'Este cliente')+'</b> lleva <b>'+dias+' días</b> sin movimiento. ¿Qué querés hacer?</p>' +
-        '<button class="dormido-opt activo" onclick="dormidoMantener(\''+id+'\')"><i class="fas fa-list-check"></i><div><b>Mantenerlo activo</b><span>Agendar una tarea o visita para seguirlo</span></div></button>' +
-        '<button class="dormido-opt pausa" onclick="dormidoPausar(\''+id+'\')"><i class="fas fa-circle-pause"></i><div><b>Ponerlo en pausa</b><span>Guardarlo y recontactarlo en '+MESES_PAUSA+' meses</span></div></button>' +
-        '<button class="dormido-opt perdido" onclick="dormidoPerder(\''+id+'\')"><i class="fas fa-circle-xmark"></i><div><b>Marcarlo como perdido</b><span>Cierra el seguimiento y revisa sus propiedades</span></div></button>' +
+        '<button class="dormido-opt activo" onclick="dormidoMantener(\''+escJ(id)+'\')"><i class="fas fa-list-check"></i><div><b>Mantenerlo activo</b><span>Agendar una tarea o visita para seguirlo</span></div></button>' +
+        '<button class="dormido-opt pausa" onclick="dormidoPausar(\''+escJ(id)+'\')"><i class="fas fa-circle-pause"></i><div><b>Ponerlo en pausa</b><span>Guardarlo y recontactarlo en '+MESES_PAUSA+' meses</span></div></button>' +
+        '<button class="dormido-opt perdido" onclick="dormidoPerder(\''+escJ(id)+'\')"><i class="fas fa-circle-xmark"></i><div><b>Marcarlo como perdido</b><span>Cierra el seguimiento y revisa sus propiedades</span></div></button>' +
         '<button class="dormido-cancel" onclick="this.closest(\'.dormido-overlay\').remove()">Ahora no</button>' +
         '</div>';
       document.body.appendChild(ov);
@@ -3283,8 +3287,8 @@
       ov2.innerHTML = '<div class="dormido-box">' +
         '<div class="dormido-head"><i class="fas fa-list-check" style="color:#16a34a"></i> Mantener activo</div>' +
         '<p class="dormido-p">¿Cómo querés seguir a <b>'+esc(c.name||'este cliente')+'</b>?</p>' +
-        '<button class="dormido-opt activo" onclick="dormidoAgendar(\''+id+'\')"><i class="fas fa-calendar-plus"></i><div><b>Agendar una tarea o visita</b><span>Queda un recordatorio en el calendario</span></div></button>' +
-        '<button class="dormido-opt" onclick="dormidoSoloActivo(\''+id+'\')"><i class="fas fa-check-double" style="color:#0891b2"></i><div><b>Solo mantenerlo activo</b><span>Ya lo contactaste — silencia el aviso sin agendar nada</span></div></button>' +
+        '<button class="dormido-opt activo" onclick="dormidoAgendar(\''+escJ(id)+'\')"><i class="fas fa-calendar-plus"></i><div><b>Agendar una tarea o visita</b><span>Queda un recordatorio en el calendario</span></div></button>' +
+        '<button class="dormido-opt" onclick="dormidoSoloActivo(\''+escJ(id)+'\')"><i class="fas fa-check-double" style="color:#0891b2"></i><div><b>Solo mantenerlo activo</b><span>Ya lo contactaste — silencia el aviso sin agendar nada</span></div></button>' +
         '<button class="dormido-cancel" onclick="this.closest(\'.dormido-overlay\').remove()">Volver</button>' +
         '</div>';
       document.body.appendChild(ov2);
@@ -3466,9 +3470,9 @@
       pop.innerHTML = '<div class="st-pop-hint">'+hint+'</div>' +
         '<div class="st-pop-sep" style="border-top:none;margin-top:0">Etapa comercial</div>' +
         etapasDe(rol, actual).filter(function(k){ return k !== 'prop_eliminada' && (k !== 'cerrado' || isAdmin); }).map(function(k){
-          return '<button type="button" class="'+(k===actual && sitActual!=='pausa'?'sel':'')+'" onclick="aplicarCambioEstado(\''+id+'\',\''+k+'\')"><span class="dot" style="background:'+(ESTADO_DOT[k]||'#94a3b8')+'"></span>'+GESTION_ESTADO[k]+'</button>';
+          return '<button type="button" class="'+(k===actual && sitActual!=='pausa'?'sel':'')+'" onclick="aplicarCambioEstado(\''+escJ(id)+'\',\''+k+'\')"><span class="dot" style="background:'+(ESTADO_DOT[k]||'#94a3b8')+'"></span>'+GESTION_ESTADO[k]+'</button>';
         }).join('') +
-        (conGestion ? '' : '<button type="button" class="st-pop-accion" onclick="cerrarStPop();nuevaGestionPara(\''+id+'\')"><i class="fas fa-plus"></i> Asociarle una propiedad</button>') +
+        (conGestion ? '' : '<button type="button" class="st-pop-accion" onclick="cerrarStPop();nuevaGestionPara(\''+escJ(id)+'\')"><i class="fas fa-plus"></i> Asociarle una propiedad</button>') +
         ((conGestion && !isAdmin) ? '<div class="st-pop-hint st-pop-pie">Cerrado lo pone la Dirección cuando confirma la firma en el Mapa de cierres.</div>' : '');
       _posicionarPop(pop, rect || ev);
       _stPopEl = pop; _stPopId = 'et'+id;
@@ -3498,9 +3502,9 @@
       // Activo o Pausa: se puede pausar/reactivar a mano (Pausa no deriva de etapa).
       var items = '';
       if (sitActual === 'pausa'){
-        items = '<button type="button" onclick="aplicarSituacion(\''+id+'\',\'activo\')"><span class="dot" style="background:#16a34a"></span>Reactivar (quitar pausa)</button>';
+        items = '<button type="button" onclick="aplicarSituacion(\''+escJ(id)+'\',\'activo\')"><span class="dot" style="background:#16a34a"></span>Reactivar (quitar pausa)</button>';
       } else {
-        items = '<button type="button" onclick="aplicarSituacion(\''+id+'\',\'pausa\')"><span class="dot" style="background:#d97706"></span>Poner en pausa</button>';
+        items = '<button type="button" onclick="aplicarSituacion(\''+escJ(id)+'\',\'pausa\')"><span class="dot" style="background:#d97706"></span>Poner en pausa</button>';
       }
       pop.innerHTML = '<div class="st-pop-sep" style="border-top:none;margin-top:0">Situación</div>' +
         '<div class="st-pop-hint" style="margin:0 0 4px">Activo, Cerrado y Perdido salen solos de la etapa comercial. Acá solo se gestiona la pausa.</div>' + items;
@@ -3902,7 +3906,7 @@
             '</label>';
         }).join('');
         cont.innerHTML = filas + (abiertas
-          ? '<button class="elg-go" onclick="confirmarGestionesTerminal(\''+escA(clientId)+'\',\''+escA(nuevo)+'\')"><i class="fas fa-check"></i> Aplicar a lo marcado</button>'
+          ? '<button class="elg-go" onclick="confirmarGestionesTerminal(\''+escJ(clientId)+'\',\''+escJ(nuevo)+'\')"><i class="fas fa-check"></i> Aplicar a lo marcado</button>'
           : '<div class="cp-prop-soon">'+(trabadas ? 'Ninguna se puede pasar a '+esc(GESTION_ESTADO[nuevo]||nuevo)+': el motivo está en cada una.' : 'Todas las gestiones de este cliente ya están cerradas.')+'</div>');
       }).catch(function(e){
         console.error('elegirGestionesTerminal:', e);
@@ -4474,7 +4478,7 @@
         '</div>' +
         '<div class="cp-grow-foot">' +
           '<span class="cp-grow-noprop"><i class="fas fa-circle-info"></i> Asociada antes del cambio. Convertila en gestión para seguir su estado.</span>' +
-          '<button class="cp-ico" style="width:auto;padding:0 12px;gap:6px;color:var(--gold-2);border-color:#eeddb0" onclick="convertirEnGestion(\''+p.id+'\')"><i class="fas fa-arrow-right-arrow-left"></i> Convertir en gestión</button>' +
+          '<button class="cp-ico" style="width:auto;padding:0 12px;gap:6px;color:var(--gold-2);border-color:#eeddb0" onclick="convertirEnGestion(\''+escJ(p.id)+'\')"><i class="fas fa-arrow-right-arrow-left"></i> Convertir en gestión</button>' +
         '</div>' +
       '</div>';
     }
@@ -4577,7 +4581,7 @@
       // Editar -> ficha técnica de la propiedad. Sin propiedad, edita la gestión.
       var editar = prop
         ? '<a class="cp-ico" href="propiedad-form.html?id='+g.propertyId+'" title="Editar ficha de la propiedad"><i class="fas fa-pen"></i></a>'
-        : (puedo ? '<button class="cp-ico" onclick="openGestionModal(\''+g.id+'\')" title="Editar gestión"><i class="fas fa-pen"></i></button>' : '');
+        : (puedo ? '<button class="cp-ico" onclick="openGestionModal(\''+escJ(g.id)+'\')" title="Editar gestión"><i class="fas fa-pen"></i></button>' : '');
 
       // Barra de avance: dónde está la gestión dentro de las etapas de su rol.
       var pasos = (ETAPAS_POR_ROL[rol] || []).filter(function(k){ return ESTADOS_TERMINALES.indexOf(k) < 0 || k === 'cerrado'; });
@@ -4600,25 +4604,25 @@
               '<span class="cp-seg">' +
                 (prop?'<a class="cp-ico" href="propiedad.html?id='+g.propertyId+'" target="_blank" rel="noopener" title="Ver publicación"><i class="fas fa-up-right-from-square"></i></a>':'') +
                 editar +
-                ((g.historial && g.historial.length)?'<button class="cp-ico" onclick="verHistorial(\''+g.id+'\')" title="Historial"><i class="fas fa-clock-rotate-left"></i></button>':'') +
-                (isAdmin?'<button class="cp-ico del" onclick="borrarGestion(\''+g.id+'\')" title="Eliminar gestión"><i class="fas fa-trash"></i></button>':'') +
+                ((g.historial && g.historial.length)?'<button class="cp-ico" onclick="verHistorial(\''+escJ(g.id)+'\')" title="Historial"><i class="fas fa-clock-rotate-left"></i></button>':'') +
+                (isAdmin?'<button class="cp-ico del" onclick="borrarGestion(\''+escJ(g.id)+'\')" title="Eliminar gestión"><i class="fas fa-trash"></i></button>':'') +
               '</span>' +
             '</div>' +
           '</div>' +
         '</div>' +
         '<div class="cp-grow-foot">' +
-          '<div class="cp-inline-sel"><label>Avance</label><select'+(avanceOff?' disabled':'')+(avanceTit?' title="'+escA(avanceTit)+'"':'')+' onchange="cambiarEstadoGestion(\''+g.id+'\', this.value)">'+optsGestion+'</select></div>' +
+          '<div class="cp-inline-sel"><label>Avance</label><select'+(avanceOff?' disabled':'')+(avanceTit?' title="'+escA(avanceTit)+'"':'')+' onchange="cambiarEstadoGestion(\''+escJ(g.id)+'\', this.value)">'+optsGestion+'</select></div>' +
           (prop
-            ? '<div class="cp-inline-sel"><label>Propiedad</label><select'+propDisabled+(propTitle?' title="'+escA(propTitle)+'"':'')+' onchange="cambiarEstadoPropiedad(\''+g.propertyId+'\', this.value)">'+optsProp+'</select></div>' + (prop.despubPendiente ? '<span class="despub-pend" title="Dirección decide desde la campanita si se da de baja de los portales"><i class="fas fa-hourglass-half"></i> baja pendiente</span>' : '')
+            ? '<div class="cp-inline-sel"><label>Propiedad</label><select'+propDisabled+(propTitle?' title="'+escA(propTitle)+'"':'')+' onchange="cambiarEstadoPropiedad(\''+escJ(g.propertyId)+'\', this.value)">'+optsProp+'</select></div>' + (prop.despubPendiente ? '<span class="despub-pend" title="Dirección decide desde la campanita si se da de baja de los portales"><i class="fas fa-hourglass-half"></i> baja pendiente</span>' : '')
             : '<span class="cp-grow-noprop"><i class="fas fa-circle-info"></i> Propiedad no encontrada</span>') +
           // El rol define qué etapas tiene la gestión y cómo mueve a la propiedad:
           // se cambia tocándolo (antes decía "con el lápiz", pero el lápiz abre la
           // ficha de la propiedad y no había forma de corregirlo).
           (puedo
-            ? '<button type="button" class="g-rol '+rol+'" onclick="openGestionModal(\''+escA(g.id)+'\')" title="Rol del cliente en esta gestión: tocá para cambiarlo">'+(rol==='propietario'?'Propietario':'Interesado')+' <i class="fas fa-pen"></i></button>'
+            ? '<button type="button" class="g-rol '+rol+'" onclick="openGestionModal(\''+escJ(g.id)+'\')" title="Rol del cliente en esta gestión: tocá para cambiarlo">'+(rol==='propietario'?'Propietario':'Interesado')+' <i class="fas fa-pen"></i></button>'
             : '<span class="g-rol '+rol+'" title="'+escA(ajenaTit)+'">'+(rol==='propietario'?'Propietario':'Interesado')+' <i class="fas fa-lock"></i></span>') +
           (puedeMoverDe(g.agentId || g.createdBy || g.ownerId || '')
-            ? '<button class="cp-grow-agent cp-agent-btn" title="Cambiar el agente de esta gestión" onclick="cambiarAgenteGestion(\''+escA(g.id)+'\')"><i class="fas fa-user-tie"></i> '+esc(g.agentName||'Agente')+' <i class="fas fa-pen" style="font-size:.62rem;opacity:.6"></i></button>'
+            ? '<button class="cp-grow-agent cp-agent-btn" title="Cambiar el agente de esta gestión" onclick="cambiarAgenteGestion(\''+escJ(g.id)+'\')"><i class="fas fa-user-tie"></i> '+esc(g.agentName||'Agente')+' <i class="fas fa-pen" style="font-size:.62rem;opacity:.6"></i></button>'
             : '<span class="cp-grow-agent"><i class="fas fa-user-tie"></i> '+esc(g.agentName||'Agente')+'</span>') +
           visitasGestionHtml(g) +
         '</div>' +
@@ -4864,9 +4868,9 @@
         var d = null;
         if (cv.fechaFin){ var f=new Date(cv.fechaFin+'T00:00:00'); var h=new Date(); h.setHours(0,0,0,0); d=Math.round((f-h)/86400000); }
         var chip = d==null ? '' : (d<0 ? '<span class="ctr-mini-chip venc">venció</span>' : d<=30 ? '<span class="ctr-mini-chip r30">vence en '+d+'d</span>' : d<=90 ? '<span class="ctr-mini-chip r90">vence en '+d+'d</span>' : '<span class="ctr-mini-chip ok">vence en '+d+'d</span>');
-        return '<div class="ctr-mini"><i class="fas fa-key"></i> Contrato hasta <b>'+(cv.fechaFin?relDate(cv.fechaFin):'—')+'</b>'+(cv.inquilinoNombre?' · '+esc(cv.inquilinoNombre):'')+' '+chip+' <button class="ctr-mini-btn" onclick="abrirContratoCliente(\''+prop.id+'\',true)">Editar</button></div>';
+        return '<div class="ctr-mini"><i class="fas fa-key"></i> Contrato hasta <b>'+(cv.fechaFin?relDate(cv.fechaFin):'—')+'</b>'+(cv.inquilinoNombre?' · '+esc(cv.inquilinoNombre):'')+' '+chip+' <button class="ctr-mini-btn" onclick="abrirContratoCliente(\''+escJ(prop.id)+'\',true)">Editar</button></div>';
       }
-      return '<div class="ctr-mini pend"><i class="fas fa-file-signature"></i> Falta cargar el contrato de alquiler <button class="ctr-mini-btn primary" onclick="abrirContratoCliente(\''+prop.id+'\',false)">Cargar</button></div>';
+      return '<div class="ctr-mini pend"><i class="fas fa-file-signature"></i> Falta cargar el contrato de alquiler <button class="ctr-mini-btn primary" onclick="abrirContratoCliente(\''+escJ(prop.id)+'\',false)">Cargar</button></div>';
     }
     // Fila del Mapa de cierres. Cerrar la gestión pasa sola la propiedad a Vendida o
     // Alquilada, pero el cierre (precio final, ganancia y ubicación) se registra en
@@ -4941,7 +4945,7 @@
         '<div class="ctr-quick"><button type="button" onclick="ctrcCalc(1)">1 año</button><button type="button" onclick="ctrcCalc(2)">2 años</button></div>'+
         '<label style="'+lbl+'">Inquilino</label><input type="text" id="ctrcInq" value="'+esc((cv&&cv.inquilinoNombre)||'')+'" placeholder="Nombre del inquilino" style="'+inp+'">'+
         '<label style="'+lbl+';display:flex;align-items:center;gap:7px;cursor:pointer"><input type="checkbox" id="ctrcCli" '+(cv&&cv.inquilinoClientId?'':'checked')+' style="width:auto;margin:0"> Guardarlo como contacto en el CRM</label>'+
-        '<div class="ctr-modal-actions"><button class="ctr-btn" onclick="document.getElementById(\'ctrCliOverlay\').remove()">Cancelar</button><button class="ctr-btn primary" onclick="guardarContratoCliente(\''+propId+'\','+(!!editando)+')">Guardar</button></div>'+
+        '<div class="ctr-modal-actions"><button class="ctr-btn" onclick="document.getElementById(\'ctrCliOverlay\').remove()">Cancelar</button><button class="ctr-btn primary" onclick="guardarContratoCliente(\''+escJ(propId)+'\','+(!!editando)+')">Guardar</button></div>'+
       '</div>';
       document.body.appendChild(ov);
     }
@@ -5459,7 +5463,7 @@
         var sub = [fmtPrice(p.price, p.currency||'USD'), (p.type === 'rent' ? 'Alquiler' : 'Venta'), locStr(p)];
         if ((p.status||'available') === 'reserved') sub.push('Reservada');
         if (ya) sub.unshift(rolDeGestion(ya) === 'propietario' ? 'Es su propiedad' : 'Ya la sigue');
-        return '<button type="button" class="gn-item" '+(ya?'disabled ':'')+'onclick="crearGestionInteresado(\''+escA(p.id)+'\', this)">' +
+        return '<button type="button" class="gn-item" '+(ya?'disabled ':'')+'onclick="crearGestionInteresado(\''+escJ(p.id)+'\', this)">' +
           '<img src="'+escA(img(p))+'" alt="" loading="lazy">' +
           '<div class="gn-item-txt"><b>'+esc(p.title||'Propiedad')+'</b><span>'+esc(sub.join(' · '))+'</span></div>' +
           (ya ? '' : '<i class="fas fa-plus" style="color:var(--gold-2)"></i>') +
@@ -5645,7 +5649,7 @@
             '<div class="cp-note-foot">' +
               '<span class="cp-note-author"><i class="fas fa-user-tie"></i> '+esc(n.authorName||'Agente')+'</span>' +
               '<span style="display:flex;align-items:center;gap:8px"><span class="cp-note-date">'+fecha+'</span>' +
-              (puedeBorrar?'<button class="cp-note-del" onclick="borrarNota(\''+clientId+'\',\''+n.id+'\')"><i class="fas fa-trash"></i></button>':'') +
+              (puedeBorrar?'<button class="cp-note-del" onclick="borrarNota(\''+escJ(clientId)+'\',\''+escJ(n.id)+'\')"><i class="fas fa-trash"></i></button>':'') +
               '</span>' +
             '</div>' +
           '</div>';
@@ -6156,7 +6160,7 @@
             // La Dirección puede sacar a un agente que quedó por error. Al que
             // está mirando no: para eso tiene su propio botón de la lista.
             var x_ = (esDir && currentUser && x.uid !== currentUser.uid)
-              ? '<button type="button" class="cp-ag-x" title="Quitar a '+escA(x.nombre||'este agente')+' de este cliente" onclick="quitarDeLista(\''+escA(c.id)+'\',\''+escA(x.uid)+'\')"><i class="fas fa-xmark"></i></button>'
+              ? '<button type="button" class="cp-ag-x" title="Quitar a '+escA(x.nombre||'este agente')+' de este cliente" onclick="quitarDeLista(\''+escJ(c.id)+'\',\''+escJ(x.uid)+'\')"><i class="fas fa-xmark"></i></button>'
               : '';
             return '<span class="cp-ag'+(x_?' con-x':'')+'"><i>'+esc(iniciales(x.nombre))+'</i>'+esc(x.nombre)+x_+'</span>';
           }).join('')
@@ -6355,7 +6359,7 @@
             '<p class="dormido-p" style="margin-top:6px;font-size:.82rem">Se mueve solo lo que está a nombre de <b>'+esc(c.createdByName||'ese agente')+'</b>. ' +
             'De las propiedades viajan solo las que son del cliente: las de otros agentes y las que le interesan siguen con quien las captó. ' +
             'En las que se mueven cambia el agente en el CRM y se actualiza el contacto de los avisos de Mercado Libre.</p>' : '') +
-          '<button class="dormido-opt" onclick="confirmarTraspaso(\'' + escA(clientId) + '\')"><i class="fas fa-check"></i> Traspasar</button>' +
+          '<button class="dormido-opt" onclick="confirmarTraspaso(\'' + escJ(clientId) + '\')"><i class="fas fa-check"></i> Traspasar</button>' +
           '<button class="dormido-cancel" onclick="this.closest(\'.dormido-overlay\').remove()">Cancelar</button>' +
         '</div>';
         document.body.appendChild(ov);
@@ -6446,7 +6450,7 @@
               : 'El agente nuevo pasa a figurar en esta gestión. La propiedad sigue con su agente: el cliente está interesado en ella, no es el dueño.</p>') +
             '<div class="trs-sel"><label>Nuevo agente</label><select id="gagDestino">'+opts+'</select></div>' +
             (esDuenio ? '<label class="trs-chk"><input type="checkbox" id="gagProp" checked><span>Traspasar también la propiedad</span></label>' : '') +
-            '<button class="dormido-opt" onclick="confirmarAgenteGestion(\'' + escA(gestionId) + '\')"><i class="fas fa-check"></i> Cambiar agente</button>' +
+            '<button class="dormido-opt" onclick="confirmarAgenteGestion(\'' + escJ(gestionId) + '\')"><i class="fas fa-check"></i> Cambiar agente</button>' +
             '<button class="dormido-cancel" onclick="this.closest(\'.dormido-overlay\').remove()">Cancelar</button>' +
           '</div>';
           document.body.appendChild(ov);
