@@ -9589,7 +9589,64 @@
     if (nat) nat.hidden = !navigator.share;
     _icEditando = false;
     renderSharePortales(p);
+    prepararFichaPDF(p);
     openModal('shareModal')
+  }
+
+  // ===== Ficha en PDF y link para un colega de otra inmobiliaria =====
+  // El PDF lo arma public-compartir/ficha-pdf.js. El link para colegas lleva a una
+  // página sin marca ni contacto nuestro (función fichaColega): el colega pone su
+  // nombre y su WhatsApp y comparte la ficha con sus datos.
+  let _fichaLib = null;
+  function cargarLibFicha() {
+    if (_fichaLib) return _fichaLib;
+    const cargar = (src) => new Promise((ok, mal) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src));
+      document.head.appendChild(s);
+    });
+    _fichaLib = Promise.all([cargar('public-compartir/ficha-datos.js?v=20261223a'), cargar('public-compartir/ficha-pdf.js?v=20261223a')])
+      .catch(e => { _fichaLib = null; throw e; });
+    return _fichaLib;
+  }
+  function urlColega(id) { return `${FichaPDF.SITIO}/c/${encodeURIComponent(id)}`; }
+  async function prepararFichaPDF(p) {
+    const pdf = document.getElementById('sharePdf'), colega = document.getElementById('shareColega');
+    pdf.hidden = true; colega.hidden = true;
+    try {
+      await cargarLibFicha();
+      const hay = await FichaPDF.disponible();
+      if (currentShareProperty !== p) return;   // ya se abrió otra
+      const st = p.status || 'available';
+      pdf.hidden = !hay || st === 'archived' || st === 'cerrado_externo';
+      // Solo el equipo, y solo mientras está en el mercado (igual que la función).
+      colega.hidden = !hay || !currentUser || ['available', 'reserved'].indexOf(st) < 0;
+      document.getElementById('shareColegaVer').href = urlColega(p.id);
+    } catch (e) { console.warn('Ficha PDF:', e && e.message); }
+  }
+  async function descargarFichaPDF() {
+    const p = currentShareProperty, btn = document.getElementById('sharePdf');
+    if (!p || btn.disabled) return;
+    const antes = btn.innerHTML;
+    btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Armando el PDF…';
+    try {
+      // La copia pública y no la del CRM: así el PDF nunca lleva datos internos.
+      const [v, a] = await Promise.all([db.collection('vitrina').doc(p.id).get(), p.ownerId ? db.collection('perfiles').doc(p.ownerId).get() : null]);
+      if (!v.exists) throw new Error('la propiedad no está en la web');
+      await FichaPDF.descargarMalave({ id: p.id, ...v.data() }, a && a.exists ? a.data() : null);
+    } catch (e) {
+      console.error('Ficha PDF:', e);
+      showToast('No se pudo armar el PDF', 'Probá de nuevo en un momento', 'fa-exclamation-triangle');
+    }
+    btn.disabled = false; btn.innerHTML = antes;
+  }
+  function mandarLinkColega() {
+    const p = currentShareProperty; if (!p) return;
+    window.open(`https://wa.me/?text=${encodeURIComponent(`Te paso la ficha para tu cliente: ${p.title}\nPoné tu nombre y tu WhatsApp, y la compartís con tu contacto:\n${urlColega(p.id)}`)}`, '_blank');
+  }
+  function copiarLinkColega() {
+    const p = currentShareProperty; if (!p) return;
+    _copiarTexto(urlColega(p.id), 'Link para el colega copiado', 'Él pone su contacto y lo comparte con su cliente');
   }
 
   // Links de cada portal para una propiedad. estado: 'ok' (hay link), 'espera'
