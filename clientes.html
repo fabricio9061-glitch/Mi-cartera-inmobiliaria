@@ -1147,7 +1147,7 @@
     #crmGrid.cr-modo .cc-grupo i{ display:none; }
     #crmGrid.cr-modo .cr-cab + .cc-grupo, #crmGrid.cr-modo > .cc-grupo:first-child{ border-top:none; }
 
-    .cr-fila.client-card{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) auto;
+    .cr-fila.client-card{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) 120px;
       grid-template-areas:'quien foto prop etapa seg acc'; column-gap:16px; align-items:center;
       border:none; border-bottom:1px solid var(--gray-100); border-left:3px solid transparent; border-radius:0; box-shadow:none;
       padding:12px 16px 12px 15px; background:#fff; }
@@ -1204,12 +1204,12 @@
     .cr-visita{ display:inline-flex; align-items:center; gap:6px; font-size:.75rem; font-weight:600; color:#6b3fb8; background:#f4effd;
       border-radius:7px; padding:3px 8px; white-space:nowrap; }
     .cr-visita i{ font-size:.7rem; }
-    .cr-fila .cc-acc{ grid-area:acc; margin-right:0; gap:6px; }
+    .cr-fila .cc-acc{ grid-area:acc; margin-right:0; gap:6px; justify-content:flex-end; }
     .cr-fila .cc-ico{ width:36px; height:36px; border-radius:10px; border:1px solid var(--gray-200); background:#fff; }
     .cr-fila .cc-ico.wa{ background:#e9f8ef; border-color:#e9f8ef; }
 
     @media (min-width:901px){
-      #crmGrid.cr-modo .cr-cab{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) 78px;
+      #crmGrid.cr-modo .cr-cab{ display:grid; grid-template-columns:minmax(0,1.1fr) 64px minmax(0,1.4fr) minmax(0,.85fr) minmax(0,1fr) 120px;
         column-gap:16px; align-items:center; height:40px; padding:0 16px 0 18px; background:var(--gray-50); border-bottom:1px solid var(--gray-200);
         font-size:.68rem; font-weight:700; letter-spacing:.07em; text-transform:uppercase; color:var(--gray-500); }
       #crmGrid.cr-modo .cr-cab .cr-cab-prop{ grid-column:span 2; }
@@ -1228,6 +1228,7 @@
       .cr-seg:empty{ display:none; }
       .cr-seg .cc-nota{ flex-basis:100%; }
       .cr-fila .cc-acc{ gap:4px; }
+      .cr-fila .cr-compartir{ display:none; } /* en el celular va en los tres puntos */
       .cr-fila .cc-ico{ width:34px; height:34px; }
       .cr-fila .cc-ico:not(.wa){ border:none; }
       .cr-fila.cc-selmodo{ padding-left:42px; }
@@ -1590,6 +1591,7 @@
 <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-functions-compat.js"></script>
   <script src="malave-config.js?v=20260830b"></script>
   <script src="rangos.js?v=20261128a"></script>
+  <script src="compartir-ficha.js?v=20261223a"></script>
   <script>
     firebase.initializeApp(firebaseConfig);
     var auth = firebase.auth();
@@ -3094,7 +3096,9 @@
       var seg = '<div class="cr-seg">' + ult + pulso +
         (pv ? '<span class="cr-visita"><i class="fas fa-calendar-check"></i>'+esc(textoVisita(pv))+'</span>' : '') + nota + '</div>';
 
+      var pFicha = c._nDueno && c._propDueno ? propPorId(c._propDueno.pid) : null;
       var acc = '<div class="cc-acc">' +
+        (CompartirFicha.sePuede(pFicha)?'<button class="cc-ico cr-compartir" onclick="compartirFicha(event,\''+escJ(pFicha.id)+'\')" title="Compartir la ficha o bajarla en PDF" aria-label="Compartir ficha"><i class="fas fa-share-nodes"></i></button>':'') +
         (ph?'<a class="cc-ico wa" href="https://wa.me/'+ph+'" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp" aria-label="WhatsApp"><i class="fab fa-whatsapp"></i></a>':'') +
         '<button class="cc-ico" onclick="abrirMenuTarjeta(event,\''+escJ(c.id)+'\')" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis-vertical"></i></button>' +
       '</div>';
@@ -3203,7 +3207,9 @@
       if (!c) return;
       var m = document.createElement('div');
       m.className = 'cc-menu';
+      var pf = c._nDueno && c._propDueno ? propPorId(c._propDueno.pid) : null;
       m.innerHTML =
+        (CompartirFicha.sePuede(pf)?'<button onclick="cerrarMenuTarjeta();compartirFicha(event,\''+escJ(pf.id)+'\')"><i class="fas fa-share-nodes"></i> Compartir ficha</button>':'') +
         '<button onclick="etapaDesdeMenu(event,\''+escJ(id)+'\')"><i class="fas fa-flag"></i> Cambiar etapa</button>' +
         '<button onclick="cerrarMenuTarjeta();openClientModal(\''+escJ(id)+'\')"><i class="fas fa-edit"></i> Editar</button>' +
         '<button onclick="cerrarMenuTarjeta();archiveClient(\''+escJ(id)+'\','+(c.archived?'false':'true')+')"><i class="fas fa-box-archive"></i> '+(c.archived?'Desarchivar':'Archivar')+'</button>' +
@@ -3217,6 +3223,8 @@
       m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, window.innerWidth - m.offsetWidth - 8)) + 'px';
       setTimeout(function(){ document.addEventListener('click', cerrarMenuTarjeta, { once:true }); }, 0);
     }
+    // El link, el PDF y el link para colegas de la propiedad (compartir-ficha.js).
+    function compartirFicha(ev, pid){ ev.stopPropagation(); CompartirFicha.abrir(propPorId(pid)); }
     function cerrarMenuTarjeta(){ var m = document.querySelector('.cc-menu'); if (m) m.remove(); }
     // Se mide el botón ANTES de cerrar el menú: después ya no está en el DOM y su
     // rectángulo da todo cero.
@@ -4615,6 +4623,7 @@
               '<a class="cp-visita-btn" href="agenda.html?cliente='+encodeURIComponent(currentProfileId)+'&prop='+encodeURIComponent(g.propertyId||'')+'&nuevo=visita"><i class="fas fa-calendar-plus"></i> Agendar visita</a>' +
               '<span class="cp-seg">' +
                 (prop?'<a class="cp-ico" href="propiedad.html?id='+g.propertyId+'" target="_blank" rel="noopener" title="Ver publicación"><i class="fas fa-up-right-from-square"></i></a>':'') +
+                (CompartirFicha.sePuede(prop)?'<button class="cp-ico" onclick="compartirFicha(event,\''+escJ(prop.id)+'\')" title="Compartir la ficha o bajarla en PDF" aria-label="Compartir ficha"><i class="fas fa-share-nodes"></i></button>':'') +
                 editar +
                 ((g.historial && g.historial.length)?'<button class="cp-ico" onclick="verHistorial(\''+escJ(g.id)+'\')" title="Historial"><i class="fas fa-clock-rotate-left"></i></button>':'') +
                 (isAdmin?'<button class="cp-ico del" onclick="borrarGestion(\''+escJ(g.id)+'\')" title="Eliminar gestión"><i class="fas fa-trash"></i></button>':'') +
