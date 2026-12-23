@@ -545,6 +545,62 @@
       pdf.setTextColor(...GRIS); pdf.text(lineas, M + 14, doc.y + 14);
       doc.y += h + 12;
     }
+    /* Escala orientativa para calificar la rentabilidad BRUTA anual. Cada tramo va
+       desde el final del anterior hasta "hasta" (sin incluirlo): 6% justo ya es
+       "Buena". El único borde distinto es 12%, que todavía es "Excepcional". */
+    const ESCALA = [
+      { hasta: 4,        rango: 'Menos del 4%', nombre: 'Baja',        color: [211, 47, 47] },
+      { hasta: 5,        rango: '4% al 5%',     nombre: 'Regular',     color: [239, 125, 26] },
+      { hasta: 6,        rango: '5% al 6%',     nombre: 'Aceptable',   color: [244, 196, 48] },
+      { hasta: 7,        rango: '6% al 7%',     nombre: 'Buena',       color: [104, 184, 72] },
+      { hasta: 8,        rango: '7% al 8%',     nombre: 'Muy buena',   color: [36, 128, 61] },
+      { hasta: 10,       rango: '8% al 10%',    nombre: 'Excelente',   color: [33, 92, 200] },
+      { hasta: 12.005,   rango: '10% al 12%',   nombre: 'Excepcional', color: [64, 170, 225], diamante: true },
+      { hasta: Infinity, rango: 'Más del 12%',  nombre: 'Extraordinaria', extra: 'revisar riesgos', color: [64, 170, 225], diamante: true }
+    ];
+    // Se califica el número redondeado, el mismo que se lee en el informe.
+    function tramoEscala(bruta) {
+      const v = Math.round(bruta * 100) / 100;
+      return ESCALA.findIndex(t => v < t.hasta);
+    }
+    function informeMarca(pdf, t, x, y, r) {
+      pdf.setFillColor(...t.color);
+      if (!t.diamante) { pdf.circle(x, y, r, 'F'); return; }
+      pdf.lines([[r * 1.2, 0], [r * 0.6, r * 0.8], [-r * 1.2, r * 1.2], [-r * 1.2, -r * 1.2]], x - r * 0.6, y - r, [1, 1], 'F', true);
+    }
+    function informeEscala(doc, bruta) {
+      const { pdf, W, M } = doc;
+      const actual = tramoEscala(bruta), t = ESCALA[actual];
+      const filas = ESCALA.length / 2, hFila = 19, gap = 14, w = (W - 2 * M - gap) / 2;
+      informeEspacio(doc, 22 + 20 + filas * hFila + 24);   // la escala no se parte entre dos hojas
+      informeSeccion(doc, 'Calificación de la inversión');
+
+      pdf.setFont('helvetica', 'normal'); pdf.setFontSize(10); pdf.setTextColor(...GRIS);
+      pdf.text('Rentabilidad bruta anual de ' + fmtPct(bruta), M, doc.y);
+      const txt = t.nombre + (t.extra ? ', ' + t.extra : '');
+      pdf.setFont('helvetica', 'bold'); pdf.setFontSize(12); pdf.setTextColor(...TINTA);
+      pdf.text(txt, W - M, doc.y, { align: 'right' });
+      informeMarca(pdf, t, W - M - pdf.getTextWidth(txt) - 11, doc.y - 4, 5);
+      doc.y += 11;
+
+      ESCALA.forEach((e, i) => {
+        const x = M + Math.floor(i / filas) * (w + gap), y = doc.y + (i % filas) * hFila, medio = y + hFila / 2;
+        if (i === actual) {
+          pdf.setFillColor(255, 248, 230); pdf.setDrawColor(...GOLD); pdf.setLineWidth(1);
+          pdf.roundedRect(x, y + 1, w, hFila - 2, 4, 4, 'FD');
+        } else if (i % filas < filas - 1 && i + 1 !== actual) {
+          pdf.setDrawColor(...LINEA); pdf.setLineWidth(0.6); pdf.line(x, y + hFila, x + w, y + hFila);
+        }
+        pdf.setFont('helvetica', i === actual ? 'bold' : 'normal'); pdf.setFontSize(9.5);
+        pdf.setTextColor(...(i === actual ? TINTA : GRIS));
+        pdf.text(e.rango, x + 8, medio + 3.3);
+        informeMarca(pdf, e, x + 92, medio, 4);
+        pdf.setTextColor(...TINTA);
+        pdf.text(e.nombre + (e.extra ? ', ' + e.extra : ''), x + 102, medio + 3.3);
+      });
+      doc.y += filas * hFila + 13;
+      informeParrafo(doc, 'Escala orientativa. Califica la rentabilidad bruta anual, antes de gastos e impuestos.', { tam: 8.5, despues: 10 });
+    }
     // Banda azul del pie, con los datos de la inmobiliaria (va en todas las hojas).
     function informeBanda(doc) {
       const { pdf, W, H, M } = doc;
@@ -618,6 +674,7 @@
         ]);
       }
       informeParrafo(doc, frasePorCada(r.bruta, r.monP), { color: TINTA, despues: 12 });
+      informeEscala(doc, r.bruta);
 
       if (r.hayGastos) {
         informeSeccion(doc, 'Detalle de los gastos');
