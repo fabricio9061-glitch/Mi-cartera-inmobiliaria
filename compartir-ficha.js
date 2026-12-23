@@ -7,7 +7,7 @@
    Usa de la página: db y showToast. */
 window.CompartirFicha = (function () {
   'use strict';
-  const V = '20261223a';   // la misma versión que piden app.js y propiedad.html
+  const V = '20261223c';   // la misma versión que piden app.js y propiedad.html
   let caja = null, prop = null, volverA = null, libs = null;
 
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
