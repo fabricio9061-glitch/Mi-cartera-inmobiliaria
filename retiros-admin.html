@@ -33,6 +33,12 @@
     .r-date{ font-size:.78rem; color:var(--muted); margin-top:2px; }
     .r-amount{ font-family:'Cormorant Garamond',serif; font-size:1.7rem; font-weight:700; color:var(--ink); white-space:nowrap; }
     .r-bank{ background:var(--paper); border-radius:11px; padding:11px 14px; margin:13px 0; font-size:.85rem; color:#40484f; line-height:1.6; }
+    .r-saldo{ display:flex; gap:9px; align-items:flex-start; margin:13px 0; font-size:.85rem; line-height:1.5; color:#40484f; }
+    .r-saldo i{ margin-top:4px; color:#15a05a; }
+    .r-saldo b{ color:var(--ink); }
+    .r-saldo.mal{ background:#fef2f2; border:1px solid #f5c6c0; border-radius:11px; padding:10px 14px; color:#8f2a1e; }
+    .r-saldo.mal i, .r-saldo.mal b{ color:#c0392b; }
+    .r-saldo.duda i{ color:#d97706; }
     .r-bank b{ color:var(--ink); }
     .r-bank .copy{ float:right; border:1px solid var(--line); background:#fff; border-radius:7px; padding:3px 9px; font-size:.72rem; cursor:pointer; color:var(--muted); }
     .r-bank .copy:hover{ border-color:var(--gold); color:var(--gold); }
@@ -96,12 +102,18 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
   <script src="malave-config.js?v=20260830b"></script>
+  <script src="finanzas-equipo.js?v=20261222a"></script>
   <script>
     firebase.initializeApp(firebaseConfig);
     var auth = firebase.auth(), db = firebase.firestore();
     var retiros = [], filtro = 'pendiente', me = null;
+    var _base = null;   // propiedades, perfiles y movimientos para calcular los saldos
 
     function fmt(n, cur){ return (cur==='UYU'?'$U ':'US$ ') + Math.round(Number(n)||0).toLocaleString('es-UY'); }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
     function toast(m, err){ var t=document.getElementById('toast'); t.className='toast'+(err?' err':''); t.querySelector('i').className=err?'fas fa-triangle-exclamation':'fas fa-check-circle'; document.getElementById('toastTxt').textContent=m; t.style.display='flex'; clearTimeout(t._tm); t._tm=setTimeout(function(){t.style.display='none';},3800); }
 
@@ -119,10 +131,65 @@
         retiros = snap.docs.map(function(d){ return Object.assign({id:d.id}, d.data()); })
           .sort(function(a,b){ return (b.creadoEl||'').localeCompare(a.creadoEl||''); });
         render();
+        // El saldo se calcula aparte: si tarda o falla, los pedidos ya se ven.
+        await cargarSaldos();
+        render();
       }catch(e){ toast('No se pudieron cargar: '+(e.code||e.message), true); }
     }
 
+    // ---- Saldo de cada agente (la misma cuenta que Equipo y Mis Finanzas) ----
+    async function cargarSaldos(){
+      try{
+        var r = await Promise.all([
+          FinanzasEquipo.cargar(db),
+          db.collection('users').get(),
+          db.collection('properties').where('cierreConfirmado','==',true).get(),
+          db.collection('properties').where('tieneCierresAnteriores','==',true).get()
+        ]);
+        var perfiles = {}, vistas = {}, props = [];
+        r[1].forEach(function(d){ perfiles[d.id] = d.data(); });
+        r[2].docs.concat(r[3].docs).forEach(function(d){ if(!vistas[d.id]){ vistas[d.id]=1; props.push(d.data()); } });
+        _base = { datos: r[0], perfiles: perfiles, props: props };
+      }catch(e){ console.warn('saldos', e); _base = { error: true }; }
+    }
+    // Lo que tenía para cobrar SIN contar este pedido (los otros ya van descontados).
+    function saldosAhora(){
+      if(!_base || _base.error) return null;
+      return FinanzasEquipo.calcular(_base.props, _base.perfiles, Object.assign({}, _base.datos, { retiros: retiros }));
+    }
+    function revisarSaldo(r, saldos){
+      var f = saldos && saldos[r.agenteUid];
+      if(!f) return null;
+      var monto = Number(r.monto)||0;
+      var disp = (r.moneda==='UYU' ? f.uyuReal : f.usdReal) + monto;
+      var otros = retiros.filter(function(x){ return x.id!==r.id && x.agenteUid===r.agenteUid && (x.moneda==='UYU')===(r.moneda==='UYU') && (x.status==='pendiente'||x.status==='aprobado'); })
+        .reduce(function(s,x){ return s+(Number(x.monto)||0); }, 0);
+      return { disp: disp, otros: otros, falta: Math.max(0, monto - Math.max(0, disp)), alcanza: monto <= disp + 0.5 };
+    }
+    function cartelSaldo(r, saldos){
+      if(r.status!=='pendiente' && r.status!=='aprobado') return '';
+      if(!_base) return '<div class="r-saldo"><i class="fas fa-spinner fa-spin"></i><span>Calculando su saldo…</span></div>';
+      var s = revisarSaldo(r, saldos);
+      if(!s) return '<div class="r-saldo duda"><i class="fas fa-circle-question"></i><span>No se pudo calcular el saldo de este agente. Revisalo antes de pagar.</span></div>';
+      var otros = s.otros ? ' Ya se descontaron '+fmt(s.otros,r.moneda)+' de otros pedidos suyos sin pagar.' : '';
+      if(s.alcanza) return '<div class="r-saldo"><i class="fas fa-circle-check"></i><span>Le alcanza: tiene <b>'+fmt(s.disp,r.moneda)+'</b> para cobrar.'+otros+'</span></div>';
+      return '<div class="r-saldo mal"><i class="fas fa-triangle-exclamation"></i><span>'
+        +(s.disp>=0.5 ? 'Tiene <b>'+fmt(s.disp,r.moneda)+'</b> para cobrar.' : '<b>No tiene saldo</b> para cobrar.')
+        +' Pide <b>'+fmt(s.falta,r.moneda)+'</b> de más.'+otros+'</span></div>';
+    }
+    // Si no le alcanza (o no se pudo calcular), se pregunta antes de seguir.
+    function seguirSinSaldo(id, accion){
+      var r = retiros.find(function(x){ return x.id===id; });
+      if(!r) return true;
+      var s = revisarSaldo(r, saldosAhora());
+      if(s && s.alcanza) return true;
+      return confirm(s
+        ? (r.agenteNombre||'El agente')+' pide '+fmt(r.monto,r.moneda)+' y tiene '+fmt(Math.max(0,s.disp),r.moneda)+' para cobrar. ¿'+accion+' igual?'
+        : 'No se pudo calcular el saldo de '+(r.agenteNombre||'este agente')+'. ¿'+accion+' igual?');
+    }
+
     function render(){
+      var saldos = saldosAhora();
       var counts = { pendiente:0, aprobado:0, pagado:0, otros:0 };
       retiros.forEach(function(r){
         if(r.status==='pendiente') counts.pendiente++;
@@ -152,26 +219,26 @@
           r.cuentaCI?('<b>CI:</b> '+esc(r.cuentaCI)):''
         ].filter(Boolean).join(' &nbsp;·&nbsp; ');
         var copiable = [r.cuentaBanco,r.cuentaTipo,r.cuentaNumero?('Nº '+r.cuentaNumero):'',r.cuentaTitular,r.cuentaCI].filter(Boolean).join(' | ');
-        var bank = datos ? '<div class="r-bank"><button class="copy" onclick="copiar(\''+esc(copiable).replace(/'/g,"\\'")+'\')">Copiar</button>'+datos+'</div>' : '';
+        var bank = datos ? '<div class="r-bank"><button class="copy" onclick="copiar(\''+escJ(copiable)+'\')">Copiar</button>'+datos+'</div>' : '';
         var acts='';
         if(r.status==='pendiente'){
           acts='<div class="r-acts">'
-            +'<button class="rb rb-ok" onclick="aprobar(\''+r.id+'\')"><i class="fas fa-check"></i> Aprobar</button>'
-            +'<button class="rb rb-pay" onclick="pagar(\''+r.id+'\', true)"><i class="fas fa-money-bill-transfer"></i> Aprobar y marcar pagado</button>'
-            +'<button class="rb rb-no" onclick="rechazar(\''+r.id+'\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
+            +'<button class="rb rb-ok" onclick="aprobar(\''+escJ(r.id)+'\')"><i class="fas fa-check"></i> Aprobar</button>'
+            +'<button class="rb rb-pay" onclick="pagar(\''+escJ(r.id)+'\', true)"><i class="fas fa-money-bill-transfer"></i> Aprobar y marcar pagado</button>'
+            +'<button class="rb rb-no" onclick="rechazar(\''+escJ(r.id)+'\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
         } else if(r.status==='aprobado'){
           acts='<div class="r-acts">'
-            +'<button class="rb rb-pay" onclick="pagar(\''+r.id+'\')"><i class="fas fa-check-double"></i> Marcar pagado</button>'
-            +'<button class="rb rb-rec" onclick="reciboRetiro(\''+r.id+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button>'
-            +'<button class="rb rb-no" onclick="rechazar(\''+r.id+'\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
+            +'<button class="rb rb-pay" onclick="pagar(\''+escJ(r.id)+'\')"><i class="fas fa-check-double"></i> Marcar pagado</button>'
+            +'<button class="rb rb-rec" onclick="reciboRetiro(\''+escJ(r.id)+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button>'
+            +'<button class="rb rb-no" onclick="rechazar(\''+escJ(r.id)+'\')"><i class="fas fa-xmark"></i> Rechazar</button></div>';
         } else if(r.status==='pagado'){
           acts='<div class="r-acts">'
-            +'<button class="rb rb-rec" onclick="reciboRetiro(\''+r.id+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button></div>';
+            +'<button class="rb rb-rec" onclick="reciboRetiro(\''+escJ(r.id)+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button></div>';
         }
         return '<div class="card '+r.status+'"><div class="r-top">'
           +'<div><div class="r-who">'+esc(r.agenteNombre||'Agente')+'</div><div class="r-date">Solicitado el '+f+'</div></div>'
           +'<div style="text-align:right"><div class="r-amount">'+fmt(r.monto,r.moneda)+'</div><span class="r-st '+r.status+'">'+(LAB[r.status]||r.status)+'</span></div>'
-          +'</div>'+bank+acts+'</div>';
+          +'</div>'+cartelSaldo(r, saldos)+bank+acts+'</div>';
       }).join('');
     }
 
@@ -186,8 +253,9 @@
         toast('Solicitud actualizada');
       }catch(e){ toast('No se pudo actualizar: '+(e.code||e.message), true); }
     }
-    function aprobar(id){ setStatus(id,'aprobado',{ aprobadoEl:new Date().toISOString() }); }
+    function aprobar(id){ if(!seguirSinSaldo(id,'Aprobar')) return; setStatus(id,'aprobado',{ aprobadoEl:new Date().toISOString() }); }
     function pagar(id, aprobarTambien){
+      if(!seguirSinSaldo(id,'Pagar')) return;
       if(!confirm('¿Confirmás que ya hiciste la transferencia? Esto marca el retiro como PAGADO y descuenta el saldo del agente.')) return;
       var extra={ pagadoEl:new Date().toISOString() };
       if(aprobarTambien) extra.aprobadoEl=new Date().toISOString();

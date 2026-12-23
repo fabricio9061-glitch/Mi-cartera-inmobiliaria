@@ -126,6 +126,10 @@
       t.style.display = 'flex';
       clearTimeout(t._tm); t._tm = setTimeout(function(){ t.style.display='none'; }, 4200);
     }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
     function fmt(n, cur){
       var v = Number(n)||0;
@@ -178,8 +182,8 @@
           + '</div>'
           + '<div class="price">'+fmt(p.price, p.currency)+'</div>'
           + '<div class="acts">'
-          +   '<button class="btn btn-res" onclick="restaurar(\''+esc(it.id)+'\')"><i class="fas fa-rotate-left"></i> Restaurar</button>'
-          +   '<button class="btn btn-del" onclick="eliminar(\''+esc(it.id)+'\')"><i class="fas fa-xmark"></i> Eliminar definitivo</button>'
+          +   '<button class="btn btn-res" onclick="restaurar(\''+escJ(it.id)+'\')"><i class="fas fa-rotate-left"></i> Restaurar</button>'
+          +   '<button class="btn btn-del" onclick="eliminar(\''+escJ(it.id)+'\')"><i class="fas fa-xmark"></i> Eliminar definitivo</button>'
           + '</div>'
         + '</div>';
       }).join('');

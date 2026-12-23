@@ -168,6 +168,10 @@
   let _envios = {};         // id -> { ok, texto } del último reenvío
   let _filtro = 'problemas', _ocupado = false;
 
+  // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+  // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+  // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+  function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const fecha = (iso) => iso ? new Date(iso).toLocaleString('es-UY', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
   function hace(iso) {
@@ -329,7 +333,7 @@
         g.avisos.map((a) => {
           const k = g.propertyId + '|' + a.listingId, r = _repEnvios[k];
           const accion = a.vinculado ? '<span class="res ok"><i class="fas fa-link"></i> Vinculado</span>'
-            : (g.vinculado && g.propertyId ? `<button class="btn chico sec" onclick="borrarRepetido('${esc(g.propertyId)}','${esc(a.listingId)}','${esc(a.fr || a.listingId)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-trash"></i> Borrar el repetido</button>` : '');
+            : (g.vinculado && g.propertyId ? `<button class="btn chico sec" onclick="borrarRepetido('${escJ(g.propertyId)}','${escJ(a.listingId)}','${escJ(a.fr || a.listingId)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-trash"></i> Borrar el repetido</button>` : '');
           return `<span style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">Código ${esc(a.fr || a.listingId)} · ${esc(a.estado || '')} ${accion}` +
             (r ? ` <span class="res ${r.ok ? 'ok' : 'mal'}">${esc(r.texto)}</span>` : '') + '</span>';
         }).join('') + '</div>').join('');
@@ -514,11 +518,11 @@
     const acc = [];
     const envio = _envios[p.id];
     const conAviso = f.listingId && !['no_esta', 'borrada_por_infocasas', 'dada_de_baja', 'sigue_publicada', 'sin_publicar', 'no_existe', 'publicandose', 'publicacion_rechazada'].includes(f.situacion);
-    if (f.situacion === 'sigue_publicada') acc.push(`<button class="btn chico" onclick="bajarUno('${esc(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-circle-stop"></i> Dar de baja en InfoCasas</button>`);
-    if (conAviso && f.situacion !== 'faltan') acc.push(`<button class="btn chico${['distinta', 'rechazada', 'sin_fotos'].includes(f.situacion) ? '' : ' sec'}" onclick="reenviarUno('${esc(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-rotate-right"></i> Reenviar</button>`);
+    if (f.situacion === 'sigue_publicada') acc.push(`<button class="btn chico" onclick="bajarUno('${escJ(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-circle-stop"></i> Dar de baja en InfoCasas</button>`);
+    if (conAviso && f.situacion !== 'faltan') acc.push(`<button class="btn chico${['distinta', 'rechazada', 'sin_fotos'].includes(f.situacion) ? '' : ' sec'}" onclick="reenviarUno('${escJ(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-rotate-right"></i> Reenviar</button>`);
     if (f.situacion === 'faltan') acc.push(`<a class="btn chico sec" href="propiedad-form.html?id=${encodeURIComponent(p.id)}" target="_blank" rel="noopener"><i class="fas fa-pen"></i> Completar la ficha</a>`);
-    if (f.situacion === 'no_esta' || f.situacion === 'borrada_por_infocasas') acc.push(`<button class="btn chico" onclick="republicarUno('${esc(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-upload"></i> Publicar de nuevo</button>`);
-    if (f.situacion !== 'pendiente_revisar') acc.push(`<button class="btn chico sec" onclick="revisar(['${esc(p.id)}'])"${_ocupado ? ' disabled' : ''}><i class="fas fa-magnifying-glass"></i> Revisar esta</button>`);
+    if (f.situacion === 'no_esta' || f.situacion === 'borrada_por_infocasas') acc.push(`<button class="btn chico" onclick="republicarUno('${escJ(p.id)}')"${_ocupado ? ' disabled' : ''}><i class="fas fa-upload"></i> Publicar de nuevo</button>`);
+    if (f.situacion !== 'pendiente_revisar') acc.push(`<button class="btn chico sec" onclick="revisar(['${escJ(p.id)}'])"${_ocupado ? ' disabled' : ''}><i class="fas fa-magnifying-glass"></i> Revisar esta</button>`);
     if (envio) acc.push(`<span class="res ${envio.ok ? 'ok' : 'mal'}">${envio.ok ? '<i class="fas fa-check"></i> ' : ''}${esc(envio.texto)}</span>`);
 
     const tec = f.crudo ? `<details class="tec"><summary>Datos técnicos de InfoCasas</summary><pre>${esc(f.crudo)}</pre></details>` : '';

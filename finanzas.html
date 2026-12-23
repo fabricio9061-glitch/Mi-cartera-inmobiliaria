@@ -249,6 +249,10 @@
 
     function fmt(n, cur){ return (cur==='UYU'?'$U ':'US$ ') + Math.round(Number(n)||0).toLocaleString('es-UY'); }
     function disp(cur){ var s=saldos[cur]; return Math.max(0, s.ganado - s.pend - s.pag); }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
     function toast(m, err){ var t=document.getElementById('toast'); t.className='toast'+(err?' err':''); t.querySelector('i').className=err?'fas fa-triangle-exclamation':'fas fa-check-circle'; document.getElementById('toastTxt').textContent=m; t.style.display='flex'; clearTimeout(t._tm); t._tm=setTimeout(function(){t.style.display='none';},4000); }
     function cerrar(id){ document.getElementById(id).classList.remove('open'); }
@@ -421,7 +425,7 @@
         return '<div class="acc"><div class="acc-ic"><i class="fas fa-university"></i></div>'
           +'<div class="acc-info"><div class="acc-bank">'+esc(a.banco||'Cuenta')+' <span class="acc-cur '+cc+'">'+(a.moneda==='UYU'?'$U':(a.moneda==='USD'?'US$':'—'))+'</span></div>'
           +'<div class="acc-meta">'+esc(meta||'Sin datos')+'</div></div>'
-          +'<button class="acc-del" onclick="borrarCuenta(\''+a.id+'\')" title="Eliminar"><i class="fas fa-trash"></i></button></div>';
+          +'<button class="acc-del" onclick="borrarCuenta(\''+escJ(a.id)+'\')" title="Eliminar"><i class="fas fa-trash"></i></button></div>';
       }).join('');
     }
 
@@ -432,8 +436,8 @@
       box.innerHTML = retiros.map(function(r){
         var f = r.creadoEl ? new Date(r.creadoEl).toLocaleDateString('es-UY',{day:'numeric',month:'short',year:'numeric'}) : '';
         var info = f + (r.cuentaBanco?(' · '+esc(r.cuentaBanco)):'') + (r.status==='rechazado' && r.motivo?(' · '+esc(r.motivo)):'');
-        var cancel = r.status==='pendiente' ? '<button class="w-cancel" onclick="cancelar(\''+r.id+'\')">Cancelar</button>' : '';
-        var recibo = r.status==='pagado' ? '<button class="w-recibo" onclick="reciboRetiro(\''+r.id+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button>' : '';
+        var cancel = r.status==='pendiente' ? '<button class="w-cancel" onclick="cancelar(\''+escJ(r.id)+'\')">Cancelar</button>' : '';
+        var recibo = r.status==='pagado' ? '<button class="w-recibo" onclick="reciboRetiro(\''+escJ(r.id)+'\', this)"><i class="fas fa-file-invoice-dollar"></i> Recibo</button>' : '';
         return '<div class="withdraw"><div class="w-amount">'+fmt(r.monto,r.moneda)+'</div>'
           +'<div class="w-info">'+info+'</div>'
           +'<span class="w-st '+r.status+'">'+(LAB[r.status]||r.status)+'</span>'+recibo+cancel+'</div>';

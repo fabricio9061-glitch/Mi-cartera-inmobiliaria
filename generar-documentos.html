@@ -3164,7 +3164,7 @@
       var nombres = choca.slice(0, 2).map(function(c){ return '<b>«' + esc(c.titulo) + '»</b> (' + esc(c.ordinal) + ')'; });
       // Se elige cuál va: el texto de esta en el lugar de la del contrato, o sacar esta.
       var c0 = choca[0], usar = c0.id !== 'garantia'
-        ? '<button type="button" class="iv-link" onclick="clUsarEspecial(' + it.uid + ',\'' + c0.id + '\')">Usar este texto en la cláusula ' + clNumero(c0.ordinal) + '</button>' : '';
+        ? '<button type="button" class="iv-link" onclick="clUsarEspecial(' + it.uid + ',\'' + escJ(c0.id) + '\')">Usar este texto en la cláusula ' + clNumero(c0.ordinal) + '</button>' : '';
       var sig = c0.id + '|' + c0.ordinal + '|' + choca.length + '|' + nombres.join();
       if(el.dataset.sig === sig && !el.hidden) return;
       el.dataset.sig = sig;
@@ -3380,9 +3380,9 @@
       }
       c.innerHTML = CE.guardados.map(function(g){
         var muestra = g.texto.replace(/\s+/g, ' ').slice(0, 140);
-        return '<div class="ce-guardado"><button type="button" class="ce-opcion" onclick="ceAgregar(\'g:' + esc(g.id) + '\')"><i class="fas fa-bookmark" aria-hidden="true"></i>' +
+        return '<div class="ce-guardado"><button type="button" class="ce-opcion" onclick="ceAgregar(\'g:' + escJ(g.id) + '\')"><i class="fas fa-bookmark" aria-hidden="true"></i>' +
           '<span><b>' + esc(ceOracion(g.titulo) || 'Sin título') + '</b><small>' + esc(muestra) + '</small></span></button>' +
-          '<button type="button" class="ce-borrar" onclick="ceBorrarGuardado(\'' + esc(g.id) + '\')" aria-label="Borrar el modelo ' + esc(ceOracion(g.titulo)) + '" title="Borrar el modelo"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>';
+          '<button type="button" class="ce-borrar" onclick="ceBorrarGuardado(\'' + escJ(g.id) + '\')" aria-label="Borrar el modelo ' + esc(ceOracion(g.titulo)) + '" title="Borrar el modelo"><i class="fas fa-trash-can" aria-hidden="true"></i></button></div>';
       }).join('');
     }
     // Solo los campos con nombre propio (los de un modelo): los demás se deducen.
@@ -3491,7 +3491,7 @@
           return '<div class="fld" style="margin-top:8px"><label>'+esc(f.label)+'</label><input id="ct_'+f.id+'" oninput="ctPreview()"></div>';
         }).join('');
         var on = !!ctOpcionalesOn[c.id];
-        return '<div class="ct-op"><input type="checkbox" id="op_'+c.id+'"'+(on?' checked':'')+' onchange="ctToggleOp(\''+c.id+'\',this.checked)">'+
+        return '<div class="ct-op"><input type="checkbox" id="op_'+c.id+'"'+(on?' checked':'')+' onchange="ctToggleOp(\''+escJ(c.id)+'\',this.checked)">'+
           '<div style="flex:1"><b>'+esc(c.rotulo||c.titulo)+'</b><span>'+esc(c.ayuda||'')+'</span>'+
           '<div id="campos_'+c.id+'" style="display:'+(on?'block':'none')+'">'+campos+'</div></div></div>';
       }).join('');
@@ -3716,7 +3716,7 @@
       var ab = CL.abierta === c.id;
       return '<li class="cl-fila' + (ab ? ' abierta' : '') + '" id="clf_' + c.id + '">' +
         '<button type="button" class="cl-cab" id="clb_' + c.id + '"' + (c.especial ? '' : ' aria-expanded="' + ab + '" aria-controls="clp_' + c.id + '"') +
-          ' onclick="clAbrir(\'' + c.id + '\')">' +
+          ' onclick="clAbrir(\'' + escJ(c.id) + '\')">' +
           '<span class="cl-n"></span><span class="cl-tx"><b></b><small></small></span>' +
           '<span class="cl-aviso" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>Se repite</span>' +
           '<span class="cl-chip"></span>' +
@@ -3800,7 +3800,7 @@
         h += '<div class="cl-choca" role="note"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>' +
           '<span>La especial <b>«' + esc(clTituloLista(r)) + '»</b> (cláusula ' + clNumero(r.ordinal) + ') habla de lo mismo. Si dicen cosas distintas, el contrato se contradice: elegí cuál va.</span>' +
           '<div class="cl-acc">' +
-            (id !== 'garantia' ? '<button type="button" class="cl-btn pri" onclick="clUsarEspecial(' + r.uid + ',\'' + id + '\')">Usar su texto acá</button>' : '') +
+            (id !== 'garantia' ? '<button type="button" class="cl-btn pri" onclick="clUsarEspecial(' + r.uid + ',\'' + escJ(id) + '\')">Usar su texto acá</button>' : '') +
             '<button type="button" class="cl-btn" onclick="ceQuitar(' + r.uid + ')">Sacar la especial</button>' +
           '</div></div></div>';
       }
@@ -3818,25 +3818,25 @@
       h += '<div><div class="cl-bloque-cab"><b>Así sale en el ' + clDoc() + '</b><span class="cl-nota" id="cln_' + id + '"></span></div>' +
         '<div class="cl-texto" id="clt_' + id + '"></div></div>';
       h += '<div class="cl-propio">' + (editando ? clPropioHtml(c) : clSinPropioHtml(c, ag)) + '</div>';
-      if(c.opcional) h += '<div class="cl-acc"><button type="button" class="iv-link" onclick="clQuitarOpcional(\'' + id + '\')">Quitar esta cláusula del ' + clDoc() + '</button></div>';
+      if(c.opcional) h += '<div class="cl-acc"><button type="button" class="iv-link" onclick="clQuitarOpcional(\'' + escJ(id) + '\')">Quitar esta cláusula del ' + clDoc() + '</button></div>';
       return h;
     }
     function clPropioHtml(c){
       var id = c.id;
       return '<div class="fld"><label for="clTxt_' + id + '">Texto propio, solo para este ' + clDoc() + '</label>' +
-          '<textarea id="clTxt_' + id + '" rows="10" oninput="clPropioSet(\'' + id + '\', this.value)">' + esc(clPropios()[id]) + '</textarea>' +
+          '<textarea id="clTxt_' + id + '" rows="10" oninput="clPropioSet(\'' + escJ(id) + '\', this.value)">' + esc(clPropios()[id]) + '</textarea>' +
           '<div class="hint">' + (clTomaDatos(id) ? 'Ojo: así ya no toma los datos del formulario. Si después cambiás un dato, cambialo también acá.' : 'Los demás ' + clDoc() + 's siguen con el texto de la agencia.') +
           ' El título y el número los pone el ' + clDoc() + '.</div></div>' +
         '<div class="cl-acc">' +
-          '<button type="button" class="cl-btn" onclick="clPropioQuitar(\'' + id + '\')"><i class="fas fa-rotate-left" aria-hidden="true"></i>Volver al texto de la agencia</button>' +
-          ((!clEsAnexo() && esAdmin && CL_AGENCIA_OK.indexOf(id) >= 0) ? '<button type="button" class="iv-link" onclick="clAgenciaGuardar(\'' + id + '\')">Usar este texto en los próximos contratos</button>' : '') +
+          '<button type="button" class="cl-btn" onclick="clPropioQuitar(\'' + escJ(id) + '\')"><i class="fas fa-rotate-left" aria-hidden="true"></i>Volver al texto de la agencia</button>' +
+          ((!clEsAnexo() && esAdmin && CL_AGENCIA_OK.indexOf(id) >= 0) ? '<button type="button" class="iv-link" onclick="clAgenciaGuardar(\'' + escJ(id) + '\')">Usar este texto en los próximos contratos</button>' : '') +
         '</div>';
     }
     function clSinPropioHtml(c, ag){
       var id = c.id;
       return '<div class="cl-acc">' +
-          '<button type="button" class="cl-btn" onclick="clPropioAbrir(\'' + id + '\')"><i class="fas fa-pen" aria-hidden="true"></i>Escribir un texto propio para este ' + clDoc() + '</button>' +
-          ((ag && esAdmin) ? '<button type="button" class="iv-link" onclick="clAgenciaQuitar(\'' + id + '\')">Volver al texto original</button>' : '') +
+          '<button type="button" class="cl-btn" onclick="clPropioAbrir(\'' + escJ(id) + '\')"><i class="fas fa-pen" aria-hidden="true"></i>Escribir un texto propio para este ' + clDoc() + '</button>' +
+          ((ag && esAdmin) ? '<button type="button" class="iv-link" onclick="clAgenciaQuitar(\'' + escJ(id) + '\')">Volver al texto original</button>' : '') +
         '</div>';
     }
 
@@ -4674,6 +4674,10 @@
       clearTimeout(_toastReloj);
       _toastReloj = setTimeout(function(){ t.className='toast'; }, bad ? 4200 : 2600);
     }
+    // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+    // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+    // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+    function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
     function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
 
     // ---- Número a letras (pesos/dólares uruguayos) ----
@@ -6069,7 +6073,7 @@
         // Igual que en el contrato: lo que estaba encendido se vuelve a mostrar
         // encendido. Se pinta al empezar y al corregir (que repone lo escrito).
         var on = !!axOpcionalesOn[c.id];
-        return '<div class="ct-op"><input type="checkbox" id="axop_'+c.id+'"'+(on?' checked':'')+' onchange="axToggleOp(\''+c.id+'\',this.checked)">'+
+        return '<div class="ct-op"><input type="checkbox" id="axop_'+c.id+'"'+(on?' checked':'')+' onchange="axToggleOp(\''+escJ(c.id)+'\',this.checked)">'+
           '<div style="flex:1"><b>'+esc(c.rotulo||c.titulo)+'</b><span>'+esc(c.ayuda||'')+'</span>'+
           '<div id="axcampos_'+c.id+'" style="display:'+(on?'block':'none')+'">'+campos+'</div></div></div>';
       }).join('');
@@ -7302,7 +7306,7 @@
       var c = document.getElementById('ivSecciones'); if(!c) return;
       c.innerHTML = IV_SECCIONES[ivDestino].map(function(sec){
         var on = !!ivOn[sec.id];
-        return '<button type="button" class="iv-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" onclick="ivAlternarSeccion(\'' + sec.id + '\')">' +
+        return '<button type="button" class="iv-chip' + (on ? ' on' : '') + '" aria-pressed="' + on + '" onclick="ivAlternarSeccion(\'' + escJ(sec.id) + '\')">' +
           (on ? '<i class="fas fa-check"></i>' : '') + esc(sec.n) + '</button>';
       }).join('') +
       // Los agregados a mano no se "destildan": se quitan. Por eso llevan una cruz.

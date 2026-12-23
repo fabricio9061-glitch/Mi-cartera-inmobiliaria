@@ -33,6 +33,10 @@
     if (typeof mvEsc === 'function') return mvEsc(s);
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; });
   }
+  // Para meter un dato dentro de onclick="fn('…')". Ahí esc() no alcanza: el navegador
+  // vuelve a convertir &#39; en comilla antes de correr el código, y un nombre como
+  // D'Angelo lo rompe. Acá todo lo raro va como \uXXXX, que queda siempre como texto.
+  function escJ(s){ return String(s==null?'':s).replace(/[^\w .:,|\/@-]/g, c => '\\u'+('000'+c.charCodeAt(0).toString(16)).slice(-4)); }
   function aviso(t, m, i) { if (typeof showToast === 'function') showToast(t, m, i || 'fa-rocket'); else alert(t + '\n' + m); }
   function num(o, k) { return Math.max(0, Number((o || {})[k]) || 0); }
   function asignados(k) { return num(paquete && paquete.cupos, k); }
@@ -148,7 +152,7 @@
         (e[2] ? '<small>' + esc(e[2]) + '</small>' : '') +
         (p.motivo ? '<small class="bic-mot">' + esc(p.motivo) + '</small>' : '') + '</div>' +
         '<span class="bic-e ' + e[1] + '">' + esc(e[0]) + '</span>' +
-        (p.estado === 'pendiente' ? '<button type="button" class="bic-x" title="Cancelar el pedido" onclick="BoostsIC._cancelar(\'' + esc(p._id) + '\')"><i class="fas fa-xmark"></i></button>' : '') +
+        (p.estado === 'pendiente' ? '<button type="button" class="bic-x" title="Cancelar el pedido" onclick="BoostsIC._cancelar(\'' + escJ(p._id) + '\')"><i class="fas fa-xmark"></i></button>' : '') +
         '</div>';
     }).join('');
     var hayLibres = TIPOS.some(function (x) { return libres(x.k) > 0; });
