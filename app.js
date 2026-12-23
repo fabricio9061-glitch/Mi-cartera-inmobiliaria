@@ -9749,7 +9749,7 @@
       s.src = src; s.onload = ok; s.onerror = () => mal(new Error('No se pudo cargar ' + src));
       document.head.appendChild(s);
     });
-    _fichaLib = Promise.all([cargar('public-compartir/ficha-datos.js?v=20261223a'), cargar('public-compartir/ficha-pdf.js?v=20261223a')])
+    _fichaLib = Promise.all([cargar('public-compartir/ficha-datos.js?v=20261223a'), cargar('public-compartir/ficha-pdf.js?v=20261223c')])
       .catch(e => { _fichaLib = null; throw e; });
     return _fichaLib;
   }

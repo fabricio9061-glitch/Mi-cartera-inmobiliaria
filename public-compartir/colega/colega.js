@@ -63,7 +63,7 @@
     if (btn.disabled) return;
     const antes = btn.innerHTML;
     btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Armando el PDF…';
-    try { await FichaPDF.descargar({ p, fotos, contacto: c }); }
+    try { await FichaPDF.descargar({ p, fotos, contacto: c, link: linkPara(c) }); }
     catch (e) { console.error('PDF:', e); avisar('No se pudo armar el PDF. Probá de nuevo.'); }
     btn.disabled = false; btn.innerHTML = antes;
   }

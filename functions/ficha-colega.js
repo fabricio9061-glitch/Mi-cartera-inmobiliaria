@@ -112,7 +112,7 @@ const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&":
  * og:url: las redes lo usarían en lugar del link, sin el contacto del colega.
  */
 function pagina({ datos, titulo, descripcion, imagen }) {
-  const V = "20261223a";
+  const V = "20261223c";
   const json = JSON.stringify(datos || null).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
   return `<!DOCTYPE html>
 <html lang="es">

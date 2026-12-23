@@ -14052,6 +14052,7 @@ exports.ver = onRequest({ memory: "512MiB", timeoutSeconds: 30 }, async (req, re
 //   …/c/<id>/portada.jpg   · la foto de la vista previa de WhatsApp
 //   …/c/<id>/foto/<n>.jpg  · la foto n. Storage no deja que el navegador lea
 //     sus fotos para ponerlas en un PDF; estas sí se pueden leer.
+//   …/c/<id>/agente.jpg    · la foto pública del agente, para el mismo PDF
 //
 // Va en el dominio neutro (web.app) y no en el de MALAVE a propósito: el
 // cliente del colega no tiene que ver la inmobiliaria. Solo lee.
@@ -14102,6 +14103,15 @@ exports.fichaColega = onRequest({ memory: "512MiB", timeoutSeconds: 30 }, async 
       const n = /^\d{1,3}\.jpg$/.test(partes[2] || "") ? parseInt(partes[2], 10) : -1;
       const url = vitrinaDe(p) ? (Array.isArray(p.images) ? p.images : [])[n] : "";
       if (!url || !VER_FOTO_HOSTS.test(url)) { res.set("Cache-Control", "no-store"); return res.status(404).send(""); }
+      return await colegaFoto(res, url);
+    }
+
+    if (partes[1] === "agente.jpg") {
+      // La foto pública del agente, para el PDF con la marca de MALAVE.
+      const uid = vitrinaDe(p) && /^[A-Za-z0-9_-]{1,128}$/.test(p.ownerId || "") ? p.ownerId : "";
+      const a = uid ? await db.collection("perfiles").doc(uid).get() : null;
+      const url = a && a.exists ? String(a.get("profilePhoto") || "") : "";
+      if (!VER_FOTO_HOSTS.test(url)) { res.set("Cache-Control", "no-store"); return res.status(404).send(""); }
       return await colegaFoto(res, url);
     }
 
