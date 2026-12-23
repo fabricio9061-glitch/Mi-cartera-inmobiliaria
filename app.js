@@ -1235,6 +1235,7 @@
     _notifsCargadas = false;
     _notifVivas = []; _notifViejas = []; _notifSueltas = []; _notifHayMasViejas = false; _notifCargandoMas = false;
     _notifAnunciadas.clear();
+    _notifCarpeta = null; _carpetasConHistorial = false;
     detenerAvisosAsociados();
     detenerRelojPanel();
     pintarContadores(0, false);
@@ -1323,7 +1324,8 @@
     _asocUnsubs = []; _asocPorGrupo = []; _asocAvisos = []; _asocNombres = {}; _asocCargados = false;
     if (window._notifFiltro === 'asociados') window._notifFiltro = 'todas';
   }
-  // Tarjeta de solo lectura: qué le llegó, a qué asociado y si ya la leyó.
+  // Tarjeta de solo lectura: qué le llegó, a qué asociado y si ya la leyó. En las
+  // consultas, WhatsApp, Llamar y Mail; tocarlos no la marca leída (es del asociado).
   function htmlAvisoAsociado(n) {
     const m = modeloNotif(n);
     const quien = _asocNombres[n.ownerId] || 'Asociado';
@@ -1341,6 +1343,8 @@
         (abierta && datos ? `<div class="nt-txt">${mvEsc(datos)}</div>` : '') +
         `<div class="nt-pista"><span class="nt-etq nt-etq-ag"><i class="fas fa-handshake"></i> Le llegó a ${mvEsc(quien)}</span>` +
           `<span class="nt-asoc-leida${n.read ? ' si' : ''}"><i class="fas ${n.read ? 'fa-check-double' : 'fa-circle'}"></i> ${n.read ? 'La leyó' : 'Sin leer'}</span></div>` +
+        // Solo los de contacto: el resto de las acciones son del asociado.
+        accionesNotif(n, { contacto: m.contacto }) +
       `</div>` +
     `</div>`;
   }
@@ -2011,10 +2015,13 @@
   async function markAllAsRead(e) {
     if (e && e.stopPropagation) e.stopPropagation();
     if (!currentUser) return;
-    const ids = new Set(notifications.filter(n => !n.read).map(n => n.id));
-    notifications.forEach(n => { n.read = true; });
+    // Con una carpeta abierta, solo las de esa carpeta.
+    const enCarpeta = !!_notifCarpeta;
+    const cuales = (enCarpeta ? avisosDeCarpeta() : notifications).filter(n => !n.read);
+    const ids = new Set(cuales.map(n => n.id));
+    cuales.forEach(n => { n.read = true; });
     renderNotifications();
-    try {
+    if (!enCarpeta) try {
       const s = await db.collection('notifications').where('ownerId', '==', currentUser.uid).where('read', '==', false).get();
       s.docs.forEach(d => ids.add(d.id));
     } catch (err) { console.warn('No se pudieron buscar las anteriores sin leer:', err && err.message); }
@@ -2119,6 +2126,119 @@
     } catch (e) { /* sin soporte */ }
   }
 
+  // ==========================================================================
+  // CARPETAS POR AGENTE (solo Dirección)
+  // --------------------------------------------------------------------------
+  // A la Dirección le llega lo de todo el equipo mezclado. El chip "Por agente"
+  // lo junta en una carpeta por persona, más "Mis avisos" (sus propiedades, sus
+  // clientes) y "Generales" (lo que no es de ningún agente: postulaciones,
+  // solicitudes del sitio, consultas sin propiedad). Las tarjetas llevan además
+  // una etiqueta con el agente, que abre su carpeta.
+  // No se guarda nada: sale de la propiedad del aviso y, si no tiene, del nombre
+  // que escribe el servidor (functions/index.js) en ese tipo de aviso.
+  // ==========================================================================
+  const CARPETAS_HISTORIAL = 150;       // avisos viejos que se traen al abrirlas
+  let _notifCarpeta = null;             // clave de la carpeta abierta (null = la lista de carpetas)
+  let _carpetasConHistorial = false;
+  const _TIPOS_MIOS = new Set(['crm_seguimiento', 'crm_pausa', 'crm_consultas', 'retiro_estado', 'canje_estado',
+    'documento_corregido', 'revision_aprobada', 'revision_corregida', 'revision_rechazada', 'turno', 'reunion']);
+  const _claveNombre = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // El agente que nombra un aviso en su texto o en un campo propio.
+  function _nombreEnAviso(n) {
+    const t = String(n.text || '');
+    const saca = (re) => (t.match(re) || [])[1] || '';
+    switch (n.type) {
+      case 'cierre_pendiente': return n.cierreAgente || '';
+      case 'retiro': case 'canje': return _sinEmoji(n.userName);
+      case 'reserva_caida': return saca(/\(([^()]+)\)\. La propiedad volvió/);
+      case 'propiedad_reservada': return saca(/^(.+?) marcó como reservada/);
+      case 'despublicar_confirmar': return saca(/^(.+?) pide dar de baja/) || n.solicitadoPor || '';
+      case 'admin_pendiente': return n.subtipo === 'revision' ? saca(/^(.+?) guardó /) : '';
+      default: return '';
+    }
+  }
+  function _carpetaDeUid(uid) {
+    if (currentUser && uid === currentUser.uid) return { clave: 'mios' };
+    const u = allUsers[uid];
+    return u ? { clave: 'u:' + uid, uid, nombre: u.name || u.email || 'Agente' } : null;
+  }
+  // En qué carpeta va un aviso: { clave, nombre, uid }.
+  function carpetaDeAviso(n) {
+    if (_TIPOS_MIOS.has(n.type)) return { clave: 'mios' };
+    // Un cierre es de quien lo registró, aunque la propiedad sea de otro.
+    const prop = n.propertyId && n.type !== 'cierre_pendiente' ? properties.find(p => p.id === n.propertyId) : null;
+    const porProp = prop && prop.ownerId ? _carpetaDeUid(prop.ownerId) : null;
+    if (porProp) return porProp;
+    const nombre = String(_nombreEnAviso(n) || (prop && prop.ownerName) || '').trim();
+    if (nombre && !/^(un|el) agente$/i.test(nombre)) {
+      const k = _claveNombre(nombre);
+      const uids = Object.keys(allUsers).filter(uid => _claveNombre(allUsers[uid].name || allUsers[uid].email) === k);
+      if (uids.length === 1) return _carpetaDeUid(uids[0]);
+      return { clave: 'n:' + k, nombre };   // ya no está en el equipo, o hay dos con ese nombre
+    }
+    if (n.type === 'cierre_pendiente' && n.propertyId) {
+      const p = properties.find(x => x.id === n.propertyId);
+      const c = p && p.ownerId ? _carpetaDeUid(p.ownerId) : null;
+      if (c) return c;
+    }
+    return { clave: 'general' };
+  }
+  // Etiqueta con el agente; tocarla abre su carpeta. Adentro de la carpeta no hace falta.
+  function etiquetaCarpeta(n, texto) {
+    if (!isAdminUser() || _notifCarpeta) return '';
+    const c = carpetaDeAviso(n);
+    if (!c.nombre) return '';
+    return `<button class="nt-etq nt-etq-ag nt-etq-btn" data-acc="carpeta" data-carpeta="${mvEsc(c.clave)}" title="Ver todo lo de ${mvEsc(c.nombre)}"><i class="fas fa-user-tie"></i> ${mvEsc(texto || c.nombre)}</button>`;
+  }
+  // Las carpetas con avisos: primero la propia, después los agentes (con sin leer
+  // arriba y, a igualdad, lo más nuevo) y al final las generales.
+  function armarCarpetas() {
+    const m = new Map();
+    notifications.forEach(n => {   // vienen del más nuevo al más viejo
+      const c = carpetaDeAviso(n);
+      let f = m.get(c.clave);
+      if (!f) { f = Object.assign({ avisos: [], sinLeer: 0 }, c); m.set(c.clave, f); }
+      f.avisos.push(n);
+      if (!n.read) f.sinLeer++;
+    });
+    const orden = (f) => f.clave === 'mios' ? 0 : f.clave === 'general' ? 2 : 1;
+    return [...m.values()].sort((a, b) => orden(a) - orden(b) || (b.sinLeer > 0) - (a.sinLeer > 0)
+      || _msDe(b.avisos[0].createdAt) - _msDe(a.avisos[0].createdAt));
+  }
+  function _nombreCarpeta(f) {
+    return f.clave === 'mios' ? 'Mis avisos' : f.clave === 'general' ? 'Generales' : (f.nombre || 'Agente');
+  }
+  function _avatarCarpeta(f) {
+    if (f.clave === 'mios') return '<div class="nt-av nt-c-ambar"><i class="fas fa-house-user"></i></div>';
+    if (f.clave === 'general') return '<div class="nt-av nt-c-gris"><i class="fas fa-inbox"></i></div>';
+    const u = f.uid && allUsers[f.uid];
+    const foto = u && u.profilePhoto ? safeUrl(u.profilePhoto) : '';
+    return foto ? `<div class="nt-av"><img src="${foto}" alt="" loading="lazy"></div>`
+      : `<div class="nt-av nt-c-lead">${mvEsc(_iniciales(f.nombre))}</div>`;
+  }
+  function htmlCarpeta(f) {
+    const n = f.avisos[0], m = modeloNotif(n);
+    const ultimo = [m.titulo, m.ctx].filter(Boolean).join(' · ');
+    return `<div class="nt-item nt-carpeta${f.sinLeer ? ' nt-nueva' : ''}" data-carpeta="${mvEsc(f.clave)}" role="button" tabindex="0">` +
+      _avatarCarpeta(f) +
+      `<div class="nt-cuerpo">` +
+        `<div class="nt-fila"><span class="nt-tit">${mvEsc(_nombreCarpeta(f))}</span><span class="nt-hora">${horaCorta(n.createdAt)}</span></div>` +
+        `<div class="nt-ctx">${mvEsc(ultimo)}</div>` +
+        `<div class="nt-pista"><span>${f.avisos.length === 1 ? '1 aviso' : f.avisos.length + ' avisos'}</span></div>` +
+      `</div>` +
+      (f.sinLeer ? `<span class="nt-chip-n" title="Sin leer">${f.sinLeer > 99 ? '99+' : f.sinLeer}</span>` : '') +
+      `<i class="fas fa-chevron-right nt-carpeta-ir"></i>` +
+    `</div>`;
+  }
+  // Los avisos de la carpeta abierta (vacío si no hay ninguna abierta).
+  function avisosDeCarpeta() {
+    return _notifCarpeta ? notifications.filter(n => carpetaDeAviso(n).clave === _notifCarpeta) : [];
+  }
+  function abrirCarpeta(clave) {
+    _notifCarpeta = clave || null;
+    setNotifFiltro('agentes');
+  }
+
   // ---- Pintado ----
   const _cssId = (id) => (window.CSS && CSS.escape) ? CSS.escape(String(id)) : String(id).replace(/["\\]/g, '\\$&');
   function horaCorta(t) {
@@ -2178,10 +2298,12 @@
       `<span class="nt-hora">${hora}</span>${_puntoLeida(n)}</div>`;
   }
   // Renglón chico de abajo: de qué agente es (lo ve la Dirección) y alguna aclaración.
-  function _metaAviso(m) {
+  function _metaAviso(m, n) {
     const p = [];
-    if (m.etiqueta) p.push(`<span class="nt-etq${m.etiquetaAgente ? ' nt-etq-ag' : ''}"><i class="fas ${m.etiquetaAgente ? 'fa-user-tie' : 'fa-house-user'}"></i> ${mvEsc(m.etiqueta)}</span>`);
-    if (m.agente) p.push(`<span><i class="fas fa-user-tie"></i> ${mvEsc(m.agente)}</span>`);
+    const carpeta = n && (!m.etiqueta || m.etiquetaAgente) ? etiquetaCarpeta(n, m.etiqueta) : '';
+    if (carpeta) p.push(carpeta);
+    else if (m.etiqueta) p.push(`<span class="nt-etq${m.etiquetaAgente ? ' nt-etq-ag' : ''}"><i class="fas ${m.etiquetaAgente ? 'fa-user-tie' : 'fa-house-user'}"></i> ${mvEsc(m.etiqueta)}</span>`);
+    if (m.agente && !carpeta) p.push(`<span><i class="fas fa-user-tie"></i> ${mvEsc(m.agente)}</span>`);
     if (m.pista) p.push(`<span><i class="fas fa-circle-info"></i> ${mvEsc(m.pista)}</span>`);
     return p.length ? `<div class="nt-pista">${p.join('')}</div>` : '';
   }
@@ -2194,7 +2316,7 @@
         _filaAviso(n, mvEsc(m.titulo), m.via, horaCorta(n.createdAt)) +
         (m.ctx ? `<div class="nt-ctx">${mvEsc(m.ctx)}</div>` : '') +
         (m.txt ? `<div class="nt-txt">${mvEsc(m.txt)}</div>` : '') +
-        _metaAviso(m) +
+        _metaAviso(m, n) +
         accionesNotif(n, m) +
       `</div>` +
     `</div>`;
@@ -2203,6 +2325,7 @@
     const e = estadoDespub(n);
     const hora = horaCorta(n.createdAt);
     const ctx = n.propertyTitle ? `<div class="nt-ctx">${mvEsc(n.propertyTitle)}</div>` : '';
+    const etq = etiquetaCarpeta(n);
     if (!e.pendiente) {
       const R = {
         despublicada: { t: 'Despublicada', ic: 'fa-box-archive', col: 'gris' },
@@ -2212,7 +2335,7 @@
       const por = e.por ? ` por ${mvEsc(String(e.por).split(' ')[0])}` : '';
       return `<div class="${_claseItem(n)}" data-id="${mvEsc(n.id)}" role="button" tabindex="0">` +
         `<div class="nt-av nt-c-${R.col}"><i class="fas ${R.ic}"></i></div>` +
-        `<div class="nt-cuerpo">${_filaAviso(n, R.t + por, '', e.at ? horaCorta(e.at) : hora)}${ctx}</div>` +
+        `<div class="nt-cuerpo">${_filaAviso(n, R.t + por, '', e.at ? horaCorta(e.at) : hora)}${ctx}${etq ? `<div class="nt-pista">${etq}</div>` : ''}</div>` +
         `</div>`;
     }
     const prop = window._propsCargadas ? properties.find(x => x.id === n.propertyId) : null;
@@ -2223,7 +2346,7 @@
       `<div class="nt-cuerpo">` +
         _filaAviso(n, '¿Despublicar propiedad?', '', hora) + ctx +
         (mo.texto ? `<div class="nt-txt">${mvEsc(mo.texto)}</div>` : '') +
-        (mo.solicitante ? `<div class="nt-pista"><span><i class="fas fa-user"></i> Lo pidió ${mvEsc(mo.solicitante)}</span></div>` : '') +
+        (mo.solicitante || etq ? `<div class="nt-pista">${etq}${mo.solicitante ? `<span><i class="fas fa-user"></i> Lo pidió ${mvEsc(mo.solicitante)}</span>` : ''}</div>` : '') +
         `<div class="notif-acc"><button class="notif-btn peligro" data-acc="despublicar"><i class="fas fa-box-archive"></i> Despublicar</button><button class="notif-btn" data-acc="mantener">Mantener</button></div>` +
       `</div></div>`;
   }
@@ -2258,8 +2381,18 @@
     // Cabecera: cuántas nuevas y qué acciones tienen sentido.
     const pill = document.getElementById('ntNuevas');
     if (pill) { pill.textContent = uc === 1 ? '1 nueva' : `${uc > 99 ? '99+' : uc} nuevas`; pill.classList.toggle('hidden', !uc); }
-    const bl = document.getElementById('ntBtnLeidas'); if (bl) bl.disabled = !uc;
-    const bd = document.getElementById('ntBtnBorrar'); if (bd) bd.disabled = !notifications.some(n => n.read && !_esDecisionPendiente(n));
+    if (window._notifFiltro !== 'agentes' || !isAdminUser()) _notifCarpeta = null;
+    // Con una carpeta abierta, "Marcar leídas" es solo para esa carpeta, y la
+    // papelera (que borra las leídas de todos) no se muestra.
+    const deCarpeta = avisosDeCarpeta();
+    const bl = document.getElementById('ntBtnLeidas');
+    if (bl) {
+      bl.disabled = _notifCarpeta ? !deCarpeta.some(n => !n.read) : !uc;
+      bl.title = _notifCarpeta ? 'Marcar como leídas las de esta carpeta' : 'Marcar todas como leídas';
+      bl.setAttribute('aria-label', bl.title);
+    }
+    const bd = document.getElementById('ntBtnBorrar'); if (bd) bd.classList.toggle('hidden', !!_notifCarpeta);
+    if (bd) bd.disabled = !notifications.some(n => n.read && !_esDecisionPendiente(n));
     const bp = document.getElementById('ntBtnPortales'); if (bp) bp.classList.toggle('hidden', !isAdminUser());
     const fb = document.getElementById('notifFiltrosBar');
     // Mientras llega la primera respuesta no se dice "no hay": todavía no se sabe.
@@ -2291,13 +2424,23 @@
     notifications.forEach(n => { const f = modelos.get(n.id).fam; cuenta[f] = (cuenta[f] || 0) + 1; if (!n.read) sinLeer[f] = (sinLeer[f] || 0) + 1; });
     let filtro = window._notifFiltro || 'todas';
     if (filtro === 'all') filtro = 'todas';
-    if (filtro !== 'todas' && filtro !== 'sinleer' && !cuenta[filtro]) filtro = 'todas';
+    if (filtro !== 'todas' && filtro !== 'sinleer' && !(filtro === 'agentes' && isAdminUser()) && !cuenta[filtro]) filtro = 'todas';
     window._notifFiltro = filtro;
     const chip = (k, t, num) => `<button class="notif-chip${filtro === k ? ' active' : ''}" data-filtro="${k}">${t}${num ? `<span class="nt-chip-n">${num > 99 ? '99+' : num}</span>` : ''}</button>`;
-    const barra = `<div class="notif-filtros">${chip('todas', 'Todas', 0)}${chip('sinleer', 'Sin leer', uc)}${_NT_FAMILIAS.filter(([k]) => cuenta[k]).map(([k, t]) => chip(k, t, sinLeer[k] || 0)).join('')}${chipAsoc(false)}</div>`;
-    if (fb) fb.innerHTML = barra;
-    const visibles = notifications.filter(n => filtro === 'todas' || (filtro === 'sinleer' ? !n.read : modelos.get(n.id).fam === filtro));
-    let html = banner;
+    const barra = `<div class="notif-filtros">${chip('todas', 'Todas', 0)}${chip('sinleer', 'Sin leer', uc)}${isAdminUser() ? chip('agentes', '<i class="fas fa-folder"></i> Por agente', 0) : ''}${_NT_FAMILIAS.filter(([k]) => cuenta[k]).map(([k, t]) => chip(k, t, sinLeer[k] || 0)).join('')}${chipAsoc(false)}</div>`;
+    const pie = hayMasAtras()
+      ? `<div class="nt-pie"><button class="nt-mas" data-acc="mas"${_notifCargandoMas ? ' disabled' : ''}>${_notifCargandoMas ? '<i class="fas fa-spinner fa-spin"></i> Cargando…' : 'Ver anteriores'}</button></div>` : '';
+    if (filtro === 'agentes' && !_notifCarpeta) {
+      if (fb) fb.innerHTML = barra;
+      l.innerHTML = armarCarpetas().map(htmlCarpeta).join('') + pie;
+      return;
+    }
+    if (_notifCarpeta) {
+      const f = Object.assign({ avisos: deCarpeta }, deCarpeta.length ? carpetaDeAviso(deCarpeta[0]) : { clave: _notifCarpeta });
+      if (fb) fb.innerHTML = `<div class="nt-carpeta-cab"><button data-carpeta="" title="Volver a las carpetas" aria-label="Volver a las carpetas"><i class="fas fa-arrow-left"></i></button>${_avatarCarpeta(f)}<b>${mvEsc(_nombreCarpeta(f))}</b><span>${deCarpeta.length === 1 ? '1 aviso' : deCarpeta.length + ' avisos'}</span></div>`;
+    } else if (fb) fb.innerHTML = barra;
+    const visibles = _notifCarpeta ? deCarpeta : notifications.filter(n => filtro === 'todas' || (filtro === 'sinleer' ? !n.read : modelos.get(n.id).fam === filtro));
+    let html = _notifCarpeta ? '' : banner;
     if (!visibles.length) {
       html += filtro === 'sinleer'
         ? _vacio('fa-circle-check', 'Estás al día', 'No tenés notificaciones sin leer.')
@@ -2310,9 +2453,7 @@
         html += htmlAviso(n);
       });
     }
-    if (hayMasAtras()) {
-      html += `<div class="nt-pie"><button class="nt-mas" data-acc="mas"${_notifCargandoMas ? ' disabled' : ''}>${_notifCargandoMas ? '<i class="fas fa-spinner fa-spin"></i> Cargando…' : 'Ver anteriores'}</button></div>`;
-    }
+    html += pie;
     l.innerHTML = html;
   }
 
@@ -2335,6 +2476,7 @@
         ev.preventDefault();
         if (que === 'leida') { if (id) alternarLeida(id); return; }
         if (que === 'mas') { verAnteriores(); return; }
+        if (que === 'carpeta') { abrirCarpeta(acc.getAttribute('data-carpeta')); return; }
         if (que === 'activar') { activarNotificaciones(); return; }
         if (que === 'ir') { if (id) clicAviso(id); return; }
         if (que === 'despublicar' || que === 'mantener') {
@@ -2348,6 +2490,8 @@
         }
         return;
       }
+      const carpeta = ev.target.closest('.nt-carpeta');
+      if (carpeta) { abrirCarpeta(carpeta.getAttribute('data-carpeta')); return; }
       const asoc = ev.target.closest('[data-asoc]');
       if (asoc) { alternarAvisoAsociado(asoc.getAttribute('data-asoc')); return; }
       if (item && !ev.target.closest('a,button')) clicAviso(id);
@@ -2355,13 +2499,15 @@
     l.addEventListener('keydown', (ev) => {
       if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.classList && ev.target.classList.contains('nt-item')) {
         ev.preventDefault();
+        if (ev.target.hasAttribute('data-carpeta')) { abrirCarpeta(ev.target.getAttribute('data-carpeta')); return; }
         if (ev.target.hasAttribute('data-asoc')) { alternarAvisoAsociado(ev.target.getAttribute('data-asoc')); return; }
         clicAviso(ev.target.getAttribute('data-id'));
       }
     });
     if (fb) fb.addEventListener('click', (ev) => {
       const c = ev.target.closest('[data-filtro]');
-      if (c) setNotifFiltro(c.getAttribute('data-filtro'));
+      if (c) { _notifCarpeta = null; setNotifFiltro(c.getAttribute('data-filtro')); return; }
+      if (ev.target.closest('[data-carpeta]')) abrirCarpeta(null);   // la flecha de volver
     });
   }
   // Los avisos de asociados solo se despliegan (texto completo y datos de contacto).
@@ -2373,6 +2519,9 @@
   function setNotifFiltro(f) {
     window._notifFiltro = f;
     renderNotifications();
+    // Las carpetas se arman con lo que está cargado: la primera vez se trae más
+    // historial, para que no queden solo con lo de los últimos días.
+    if (f === 'agentes' && !_carpetasConHistorial && hayMasAtras()) { _carpetasConHistorial = true; verAnteriores(CARPETAS_HISTORIAL); }
     const l = document.getElementById('notificationList');
     if (l) l.scrollTop = 0;
   }
@@ -2881,7 +3030,7 @@
   }
 
   // "Ver anteriores": de a 30, después de la última cargada.
-  async function verAnteriores() {
+  async function verAnteriores(cuantos = NOTIF_PAGINA) {
     if (_notifCargandoMas || !currentUser) return;
     const ult = _cursorNotif();
     if (!ult) return;
@@ -2892,7 +3041,7 @@
         .where('ownerId', '==', currentUser.uid)
         .orderBy('createdAt', 'desc')
         .startAfter(ult.createdAt)
-        .limit(NOTIF_PAGINA)
+        .limit(cuantos)
         .get();
       const ids = new Set(_notifVivas.concat(_notifViejas).map(n => n.id));
       const pagina = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(x => !ids.has(x.id));
@@ -2900,7 +3049,7 @@
       // Si una suelta ya vino en la página, queda en su lugar de la lista.
       const enPagina = new Set(pagina.map(x => x.id));
       _notifSueltas = _notifSueltas.filter(x => !enPagina.has(x.id));
-      _notifHayMasViejas = s.docs.length >= NOTIF_PAGINA;
+      _notifHayMasViejas = s.docs.length >= cuantos;
       unirNotificaciones();
       sanearDespublicaciones();
     } catch (e) {
